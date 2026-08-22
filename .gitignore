@@ -1,0 +1,58 @@
+# Secrets. Gehoeren nach /etc/punkt/punkt.env, niemals ins Repo.
+*.env
+!deploy/env/*.beispiel
+# Ausnahme: enthaelt nur Versionsangaben, keine Zugangsdaten. Wird gebraucht, damit
+# der Bau reproduzierbar ist, siehe ADR-0008.
+!deploy/versionen.env
+*.key
+*.pem
+*.crt
+*.p12
+htpasswd
+secrets/
+# Inventar und Umgebungsvariablen der Ansible-Umgebung: enthalten Adressen und
+# Nutzernamen der konkreten Installation.
+deploy/ansible/inventory.ini
+deploy/ansible/group_vars/
+
+# Modellgewichte. Werden per deploy/models/download.sh geladen und gegen HASHES geprueft.
+deploy/models/*
+!deploy/models/download.sh
+!deploy/models/HASHES
+*.gguf
+*.bin
+*.onnx
+
+# Audio. Roh-Audio wird nicht persistiert, siehe HANDOFF.md Regel 4.
+# Der Eintrag ist eine Notbremse, kein Ersatz fuer die Loeschlogik.
+*.wav
+*.webm
+*.ogg
+*.opus
+*.mp3
+*.m4a
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Datenbank- und Dienstdaten
+*.sql.gz
+*.dump
+daten/
+volumes/
+
+# Werkzeuge und Betriebssystem
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.log

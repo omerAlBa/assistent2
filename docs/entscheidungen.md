@@ -1,0 +1,368 @@
+# Entscheidungen
+
+Architekturentscheidungen zu punkt. Ein Abschnitt pro Entscheidung, aufsteigend
+numeriert, nichts nachtraeglich umschreiben. Wird eine Entscheidung revidiert, bekommt
+sie den Status "ersetzt durch ADR-xxxx" und die neue Entscheidung einen eigenen
+Abschnitt.
+
+Status-Werte: `angenommen`, `offen`, `abgelehnt`, `ersetzt`.
+
+---
+
+## ADR-0001 – Rootless Docker mit Compose statt rootless Podman mit Quadlets
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Handoff v3.0 schrieb in Regel 5 rootless Podman mit Quadlets fest und schloss
+`docker-compose` ausdruecklich aus. Der Nutzer hat entschieden, stattdessen Docker zu
+verwenden, und aus drei vorgelegten Varianten Docker Compose im rootless Modus gewaehlt.
+
+### Entscheidung
+
+Ein einzelner Compose-Stack in `deploy/compose.yml`, ausgefuehrt von einem rootless
+Docker-Daemon im User-Slice des Dienstnutzers. Autostart ueber genau eine
+systemd-User-Unit `punkt-stack.service`, die `docker compose up -d --wait` aufruft.
+Podman und Quadlets entfallen vollstaendig. Rootful Docker ist ausgeschlossen.
+
+Regel 5 des Handoffs lautet damit: "Rootless Docker, Docker Compose."
+
+### Begruendung
+
+Ein Compose-File beschreibt fuenf Dienste samt Netz, Volumes, Healthchecks und
+Speichergrenzen kompakter und pruefbarer als fuenf einzelne Units. Die Regel
+"kein docker-compose" aus v3.0 war an Podman gebunden und ist mit dem Wechsel
+gegenstandslos. Rootless bleibt verbindlich, weil damit ein Ausbruch aus einem
+Container nicht direkt root auf `punkt-core` bedeutet.
+
+### Folgen
+
+- `deploy/quadlets/` entfaellt, `deploy/compose.yml` und `deploy/systemd/` kommen dazu.
+- Rootless Docker braucht Subuid- und Subgid-Bereiche fuer den Dienstnutzer,
+  `loginctl enable-linger`, und `DOCKER_HOST` auf den User-Socket.
+- Ports unter 1024 sind ohne zusaetzliche Capability nicht veroeffentlichbar. Die App
+  laeuft auf 8443. Die Portnummer steht damit in der PWA-URL, es gibt keinen Reverse
+  Proxy, der sie versteckt.
+- Die Egress-Filterung aendert sich grundlegend, siehe ADR-0004.
+- RootlessKit und der Netz-Treiber kosten Arbeitsspeicher. RAM-Budget in 3.1 angepasst.
+- Ein zweiter Effekt von rootless: Der Container-Netzstack ist langsamer als bei
+  rootful. Fuer diesen Aufbau irrelevant, es gibt keinen Durchsatzbedarf.
+
+### Verworfene Alternativen
+
+- **Rootless Docker plus systemd-Units pro Dienst.** Naeher an den Quadlets aus v3.0
+  und feingranularer in Abhaengigkeiten und Neustartverhalten, aber deutlich mehr
+  Schreibarbeit und fuenf Stellen, an denen dieselbe Netz- und Volume-Definition
+  auseinanderlaufen kann.
+- **Rootful Docker.** Einfacher einzurichten, aber schwaechere Isolation. In einer VM,
+  die per WireGuard vom Telefon erreichbar ist, nicht angemessen.
+
+---
+
+## ADR-0002 – Radicale als lokaler CalDAV-Server
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Handoff v3.0 liess offen, ob ein CalDAV-Server vorhanden ist. Es ist keiner vorhanden.
+
+### Entscheidung
+
+Radicale laeuft als eigener Container im Compose-Stack. Speicherung in einem benannten
+Volume. Authentifizierung per htpasswd mit bcrypt. Radicale veroeffentlicht keinen Port
+nach aussen und ist nur ueber das interne Compose-Netz erreichbar; punkt spricht es
+ueber den Servicenamen an.
+
+### Begruendung
+
+Vollstaendig lokal, damit vereinbar mit Regel 1 und Regel 3. Keine Abhaengigkeit von
+Fremdinfrastruktur, kein zusaetzlicher Egress-Bedarf. Radicale ist klein genug fuer das
+knappe RAM-Budget.
+
+### Folgen
+
+- RAM-Budget in 3.1 um 0,2 GB erhoeht.
+- Phase-1-DoD bekommt einen eigenen Punkt fuer Radicale.
+- Der Zugang zum Kalender vom Telefon aus ist in diesem Aufbau **nicht** vorgesehen,
+  weil Radicale keinen Port veroeffentlicht. Wenn das spaeter gewuenscht ist, braucht es
+  eine eigene Entscheidung ueber Portfreigabe an das WireGuard-Interface und ueber TLS
+  fuer Radicale.
+- Radicale-Zugangsdaten liegen in `/etc/punkt/punkt.env`, nicht im Repo.
+- Backup des Radicale-Volumes ist noch nicht geregelt. Offener Punkt, gehoert nicht in
+  Phase 1, muss aber vor produktiver Nutzung entschieden werden.
+
+### Verworfene Alternativen
+
+- **Vorhandener externer CalDAV-Server.** Existiert nicht.
+- **Entscheidung auf Phase 2 verschieben.** Haette das Datenmodell und die
+  Fehlerbehandlung fuer `caldav_uid` ohne pruefbare Gegenstelle gelassen.
+
+---
+
+## ADR-0003 – Modellwahl interaktive Stufe
+
+Datum 2026-08-22. Status: offen.
+
+### Kontext
+
+Handoff 5.1 nennt drei Kandidaten fuer die interaktive Stufe von 3B bis 4B: IBM
+Granite 4 in der kleinen Variante, Microsoft Phi-4-mini und Qwen3-4B. Alle drei sind
+lizenzseitig unproblematisch, Apache 2.0 beziehungsweise MIT. Mistral scheidet in dieser
+Groessenklasse wegen der Mistral Research License aus.
+
+### Entscheidung
+
+Noch nicht getroffen. Der Nutzer hat entschieden, alle drei zu vergleichen, statt vorab
+zu waehlen. Diese Entscheidung wird nach dem Vergleich hier eingetragen und ersetzt
+diesen Status.
+
+### Vorgehen
+
+Testset und Messwerte nach Handoff 5.2, abgelegt unter `tests/modellvergleich/`. Gleiche
+Quantisierung, gleiche Threadzahl, gleiche Prompts. Waehrend des Vergleichs laeuft immer
+nur ein Modell, nie zwei gleichzeitig, weil das RAM-Budget aus 3.1 sonst verletzt wird.
+
+Bewertet werden: Token pro Sekunde, Latenz bis zum ersten Token, Extraktionsgenauigkeit
+gegen die erwarteten JSON-Ergebnisse, Anzahl ungueltiger JSON-Ausgaben, RSS des
+Prozesses. Bewertung von Hand, nicht durch ein Modell.
+
+### Offene Frage zur Herkunft
+
+Qwen ist im Deutschen erfahrungsgemaess am staerksten und kommt von Alibaba. Da die
+Gewichte lokal laufen und Egress geblockt ist, fliessen keine Daten ab. Die Frage ist
+Lieferkette und Herkunft, nicht Datenschutz. Falls der Vergleich Qwen als bestes Modell
+ausweist, ist das eine bewusste Abwaegung, die hier zu dokumentieren ist.
+
+---
+
+## ADR-0004 – Egress-Filterung bei rootless Docker
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Regel 3 verlangt Egress default deny fuer die VM, und die Phase-1-DoD verlangt einen
+dokumentierten Test, dass ein Ausgangsversuch aus dem Container und aus der VM geblockt
+und geloggt wird.
+
+Bei rootful Docker manipuliert der Daemon die Firewall selbst und der uebliche Weg
+fuehrt ueber die Kette `DOCKER-USER`. Bei rootless Docker gilt das nicht. Der
+Container-Verkehr verlaesst den Netz-Namespace ueber RootlessKit und erscheint auf dem
+VM-Interface als Verkehr des Dienstnutzers. Eine Regel in `DOCKER-USER` waere hier
+wirkungslos, und zwar unauffaellig wirkungslos: Sie wuerde existieren, nichts filtern,
+und niemand haette einen Fehler gesehen.
+
+### Entscheidung
+
+Die Filterung findet ausschliesslich in nftables in der VM statt, in der `output`-Kette,
+mit `policy drop` und Ausnahmen, die an die UID des Dienstnutzers gebunden sind
+(`meta skuid`). Ergaenzend bleibt die Proxmox-VM-Firewall aktiv. In `docker` wird nichts
+konfiguriert, was Filterung vortaeuschen koennte.
+
+Der Nachweis erfolgt zweistufig und wird in `docs/netzwerk.md` protokolliert:
+
+1. Ausgangsversuch von der VM selbst
+2. Ausgangsversuch aus einem Container im Stack
+
+Beide muessen scheitern und einen Log-Eintrag erzeugen. Der Test gilt nur als
+bestanden, wenn der Log-Eintrag vorliegt; ein blosser Timeout ist kein Nachweis.
+
+### Folgen
+
+- Downloads von Modellen und Paketen brauchen ein bewusstes Wartungsfenster, in dem die
+  Ausnahme zeitlich begrenzt gesetzt und danach entfernt wird.
+- Der Regelsatz liegt in `deploy/nftables/punkt.nft` und ist Teil der Ansible-Rolle.
+- Modell-Hashes in `deploy/models/HASHES` sind damit sicherheitsrelevant, weil der
+  Download im offenen Fenster stattfindet.
+
+---
+
+## ADR-0005 – Ein Uvicorn-Worker, kein Prozessmanager
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+APScheduler laeuft laut Handoff 5 im Prozess, ohne externe Queue. Mit mehreren
+Uvicorn-Workern wuerde jeder Worker seinen eigenen Scheduler starten und Jobs mehrfach
+ausloesen. Der Wechsel auf Compose macht diese Falle leichter zu stellen, weil ein
+`command` mit `--workers` schnell hingeschrieben ist.
+
+### Entscheidung
+
+Der App-Container startet genau einen Uvicorn-Prozess ohne `--workers` und ohne
+Prozessmanager davor. Skalierung des App-Dienstes in Compose ist ausgeschlossen; der
+Dienst darf nicht mit `--scale` betrieben werden.
+
+### Begruendung
+
+Ein einzelner Nutzer, keine Parallellast, und Inferenz ist ohnehin durch
+Speicherbandbreite begrenzt. Mehrere Worker wuerden nichts beschleunigen und drei
+Probleme schaffen: doppelte Jobs, doppelt geladene Modelle, und ein gerissenes
+RAM-Budget.
+
+### Folgen
+
+- Lang laufende Arbeit darf den Event-Loop nicht blockieren. Transkription und Inferenz
+  laufen im Thread-Pool oder gegen den llama.cpp-Server, nicht synchron im Handler.
+- Wenn spaeter doch mehrere Worker noetig werden, braucht es vorher Job-Locking in der
+  Datenbank und eine neue Entscheidung.
+
+---
+
+## ADR-0006 – Wo faster-whisper laeuft
+
+Datum 2026-08-22. Status: offen.
+
+### Kontext
+
+Der Stack in Handoff 5 nennt faster-whisper als Bibliothek, das RAM-Budget in 3.1 fuehrt
+es als eigene Zeile. Damit ist nicht festgelegt, ob das Modell im App-Container geladen
+wird oder in einem eigenen Dienst laeuft.
+
+### Optionen
+
+- **Im App-Container.** Ein Prozess weniger, kein interner HTTP-Sprung, Modell einmal
+  im Speicher. Nachteil: Jeder Neustart der App laedt Whisper neu, und ein Fehler in der
+  Transkription reisst den ganzen Dienst mit.
+- **Eigener Dienst.** Getrennt neustartbar, klare Speichergrenze pro Container.
+  Nachteil: ein weiterer Container, Audio muss ueber das interne Netz.
+
+### Entscheidung
+
+Offen bis Phase 2. Vor Punkt 2 der Phase-2-DoD zu treffen, weil danach Audio-Pfade und
+Loeschlogik davon abhaengen. Fuer Phase 1 ohne Bedeutung, dort wird nicht transkribiert.
+
+---
+
+## ADR-0007 – Dimension der Notiz-Einbettung
+
+Datum 2026-08-22. Status: angenommen, mit offenem Teil.
+
+### Kontext
+
+`notiz.embedding` ist eine pgvector-Spalte. pgvector verlangt fuer einen Index eine feste
+Dimension, und die Dimension haengt am Einbettungsmodell. Das Einbettungsmodell ist noch
+nicht gewaehlt; es wird erst in Phase 2 gebraucht, wenn Notizen durchsucht werden.
+
+### Entscheidung
+
+Die erste Migration legt die Spalte mit Dimension 768 an. 768 ist die uebliche Dimension
+kleiner mehrsprachiger Einbettungsmodelle und damit die wahrscheinlichste Wahl. Die
+Auswahl des Modells selbst bleibt offen.
+
+Kein Index auf der Spalte in der ersten Migration: ein ivfflat-Index braucht Daten zum
+Anlernen und ist bei wenigen Notizen langsamer als ein vollstaendiger Durchlauf.
+
+### Folgen
+
+- Faellt die Wahl auf ein Modell mit anderer Dimension, braucht es eine neue Migration.
+  Solange keine Notizen mit Einbettung existieren, ist das ein Einzeiler
+- Die Dimension steht an zwei Stellen: `EINBETTUNG_DIMENSION` in `app/db/models.py` und
+  in der Migration 0001. Migrationen duerfen keine wandernde Konstante importieren,
+  sonst aendert sich rueckwirkend, was eine alte Migration tut
+
+---
+
+## ADR-0008 – Eigene Images aus den Quellen, zentrale Versionsfestlegung
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Der Stack braucht llama.cpp, Radicale, PostgreSQL mit pgvector und die Anwendung selbst.
+Regel 3 sperrt den Egress, Regel 10 schliesst bestimmte Herkuenfte aus, und Modelle
+werden gegen Hashes geprueft. Fertige Fremd-Images stehen dazu im Widerspruch: sie sind
+eine Lieferkette, die niemand geprueft hat.
+
+### Entscheidung
+
+- llama.cpp und Radicale werden als eigene Images gebaut. llama.cpp aus einem festen
+  Git-Tag mit Uebersetzungsoptionen fuer Zen 3, also AVX2 und FMA, ohne AVX-512.
+  Radicale aus einer festgelegten PyPI-Version
+- PostgreSQL kommt als `pgvector/pgvector:pg17`. Ein eigener Bau von PostgreSQL samt
+  Erweiterung waere Aufwand ohne Gewinn
+- Alle Versionen stehen an einer Stelle: `deploy/versionen.env`. Kein `latest`, kein
+  `master`
+- Die Python-Abhaengigkeiten der Anwendung werden aus `requirements.lock` mit
+  `--require-hashes` installiert. Die Lock-Datei entsteht im Wartungsfenster auf der VM
+  und wird committet
+
+### Folgen
+
+- Der erste Bau braucht ein Wartungsfenster und dauert, llama.cpp wird uebersetzt
+- Die Versionen in `deploy/versionen.env` wurden ohne Netzzugang eingetragen und sind
+  Vorgaben, keine geprueften Tatsachen. Vor dem ersten Bau ist jede Zeile zu pruefen.
+  Das steht auch als Warnung in der Datei
+- Solange `requirements.lock` fehlt, baut das Anwendungsimage ungebunden und schreibt
+  eine Warnung. Das ist ein Uebergangszustand, kein Dauerzustand
+
+---
+
+## ADR-0009 – Oberflaeche ohne CDN und ohne JavaScript-Pflicht
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Der Stack setzt auf HTMX. Der uebliche Weg ist ein Verweis auf ein CDN. Das ist hier
+ausgeschlossen: Regel 1 und Regel 3 gelten auch fuer den Browser, und eine Seite, die
+beim Laden nach draussen greift, waere ein Bruch dieser Regeln mit Ansage.
+
+### Entscheidung
+
+`htmx.min.js` wird lokal ausgeliefert und im Wartungsfenster geladen, mit Pruefsumme in
+`app/ui/static/HERKUNFT.md`. Zusaetzlich funktioniert die Oberflaeche ohne HTMX: das
+Formular ist ein gewoehnliches POST-Formular. Der Server erkennt am Kopf `HX-Request`,
+ob er die ganze Seite oder nur den Antwortteil liefert.
+
+### Begruendung
+
+Die Bedienbarkeit soll nicht daran haengen, dass eine JavaScript-Datei vorhanden und
+fehlerfrei geladen ist. Der Aufwand dafuer ist eine Bedingung in einer Funktion.
+
+### Folgen
+
+- Ohne die Datei laedt die Seite eine fehlende Ressource und arbeitet trotzdem. Das ist
+  gewollt und in HERKUNFT.md beschrieben
+- Der Wartehinweis mit der erwarteten Dauer wird von HTMX gesteuert. Ohne HTMX sieht der
+  Nutzer stattdessen einen normalen Seitenaufbau, der eben 10 bis 30 Sekunden dauert
+
+---
+
+## ADR-0010 – Zugang ueber Klientenzertifikate, nicht ueber ein Passwort
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Der Stack hat keinen Reverse Proxy, Uvicorn spricht TLS direkt. Es braucht eine
+Zugangskontrolle, auch wenn der Dienst nur im WireGuard-Tunnel erreichbar ist: der
+Tunnel schuetzt den Transportweg, nicht vor einem fremden Geraet mit gueltigem
+Tunnelzugang.
+
+### Entscheidung
+
+Gegenseitige Authentisierung mit einer eigenen kleinen CA. Der Server verlangt ein
+Klientenzertifikat, ausgestellt fuer Rechner und Telefon. Kein Passwort, keine
+Sitzungsverwaltung, keine Anmeldemaske. Erzeugt wird alles mit
+`deploy/tls/erzeuge-zertifikate.sh`, die CA-Schluesseldatei bleibt auf der VM.
+
+### Begruendung
+
+Ohne Anmeldemaske gibt es keine Sitzungen, keine Passwort-Speicherung und keine
+Anmeldefehlerbehandlung. Wer kein Zertifikat hat, wird von der TLS-Schicht abgewiesen und
+erreicht den Anwendungscode nicht. Fuer einen Nutzer mit zwei Geraeten ist das der
+kleinere Aufbau.
+
+### Folgen
+
+- Der Container-Healthcheck braucht ein eigenes Klientenzertifikat, sonst kann er den
+  eigenen Dienst nicht abfragen. Deshalb `gesundheit.pem`
+- Das Telefon braucht eine PKCS12-Datei; Einzeldateien lassen sich dort nicht importieren
+- Zertifikate laufen ab, voreingestellt nach 825 Tagen. Ein Kalendereintrag dafuer ist
+  sinnvoll, sobald der Kalender laeuft
+- Ein verlorenes Geraet bedeutet: neue CA oder eine Sperrliste. Fuer zwei Geraete ist
+  neu ausstellen der einfachere Weg
