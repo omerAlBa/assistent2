@@ -1,0 +1,48 @@
+---
+# Vorgaben der Rolle. Alles mit AUSFUELLEN muss in group_vars oder im Inventar gesetzt
+# werden, sonst bricht die Rolle mit einer Meldung ab. Nichts davon wird geraten.
+
+# --- Dienstnutzer -------------------------------------------------------------
+punkt_nutzer: punkt
+punkt_gruppe: punkt
+punkt_heim: /home/punkt
+punkt_verzeichnis: /opt/punkt
+punkt_konfig_verzeichnis: /etc/punkt
+
+# Bereiche fuer die Benutzerkennungsabbildung in rootless Docker. Muessen frei sein und
+# sich nicht mit anderen Nutzern ueberschneiden.
+punkt_subuid_start: 200000
+punkt_subuid_anzahl: 65536
+
+# --- Netz ---------------------------------------------------------------------
+punkt_lan_netz: AUSFUELLEN            # zum Beispiel 192.168.1.0/24
+punkt_dns_resolver: AUSFUELLEN        # eine Adresse, kein Bereich
+punkt_wg_interface: wg0
+punkt_wg_port: AUSFUELLEN             # hoher UDP-Port, nicht 51820
+punkt_wg_adresse: AUSFUELLEN          # Adresse der VM im Tunnel, zum Beispiel 10.10.0.1
+punkt_wg_netz_maske: 24
+punkt_wg_peers: []
+# Beispiel:
+# punkt_wg_peers:
+#   - name: telefon
+#     oeffentlicher_schluessel: AUSFUELLEN
+#     adresse: 10.10.0.2/32
+#   - name: rechner
+#     oeffentlicher_schluessel: AUSFUELLEN
+#     adresse: 10.10.0.3/32
+
+# SSH nur ueber den Tunnel oder auch aus dem LAN. Entscheidung offen, siehe
+# docs/netzwerk.md 2.1. Solange sie offen ist, bleibt SSH aus dem LAN erlaubt, damit
+# sich niemand aussperrt.
+punkt_ssh_nur_tunnel: false
+
+# --- Docker -------------------------------------------------------------------
+# Debian 13 heisst trixie. Falls die Docker-Paketquelle fuer diese Ausgabe noch keine
+# Pakete fuehrt, hier bookworm eintragen und das im Aenderungsprotokoll notieren.
+punkt_docker_apt_ausgabe: "{{ ansible_facts['distribution_release'] }}"
+
+# --- System -------------------------------------------------------------------
+# Swap ist Notbremse, kein Betriebsmittel. Wird regelmaessig geswappt, ist das Budget
+# aus HANDOFF.md 3.1 verletzt.
+punkt_swap_groesse_mb: 2048
+punkt_swappiness: 10

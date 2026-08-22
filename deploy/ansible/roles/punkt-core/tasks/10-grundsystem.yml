@@ -1,0 +1,84 @@
+---
+- name: Pakete installieren
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - nftables
+      - wireguard-tools
+      - uidmap          # rootless Docker braucht newuidmap und newgidmap
+      - dbus-user-session
+      - slirp4netns
+      - fuse-overlayfs
+      - python3-bcrypt  # fuer die Radicale-Nutzerdatei
+      - locales
+      - git
+      - jq
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deutsche Locale erzeugen
+  community.general.locale_gen:
+    name: de_DE.UTF-8
+    state: present
+
+- name: Zeitzone setzen
+  community.general.timezone:
+    name: Europe/Berlin
+
+- name: Swapdatei anlegen
+  ansible.builtin.command:
+    cmd: "fallocate -l {{ punkt_swap_groesse_mb }}M /swapfile"
+    creates: /swapfile
+  register: punkt_swapdatei
+
+- name: Rechte der Swapdatei
+  ansible.builtin.file:
+    path: /swapfile
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Swap einrichten
+  ansible.builtin.command:
+    cmd: mkswap /swapfile
+  when: punkt_swapdatei is changed
+  changed_when: true
+
+- name: Swap in fstab
+  ansible.posix.mount:
+    path: none
+    src: /swapfile
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Aktive Swapbereiche ermitteln
+  ansible.builtin.command:
+    cmd: swapon --show=NAME --noheadings
+  register: punkt_swap_aktiv
+  changed_when: false
+
+- name: Swap aktivieren
+  ansible.builtin.command:
+    cmd: swapon /swapfile
+  when: "'/swapfile' not in punkt_swap_aktiv.stdout"
+  changed_when: true
+
+- name: Swappiness niedrig halten
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ punkt_swappiness }}"
+    sysctl_file: /etc/sysctl.d/99-punkt.conf
+    state: present
+    reload: true
+
+- name: Kein IP-Weiterleiten ueber IPv6, kein Router
+  ansible.posix.sysctl:
+    name: net.ipv6.conf.all.forwarding
+    value: "0"
+    sysctl_file: /etc/sysctl.d/99-punkt.conf
+    state: present
+    reload: true

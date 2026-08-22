@@ -1,0 +1,86 @@
+#!/usr/sbin/nft -f
+{{ ansible_managed | comment }}
+# Firewall fuer punkt-core. Siehe ADR-0004 und docs/netzwerk.md.
+#
+# Grundsatz: eingehend nur WireGuard und die Oberflaeche aus dem Tunnel, ausgehend
+# nichts ausser DNS und dem Tunnel selbst. Der Container-Ausgang laeuft bei rootless
+# Docker als Verkehr des Dienstnutzers ueber diese output-Kette; eine Regel in
+# DOCKER-USER waere wirkungslos.
+
+flush ruleset
+
+table inet punkt {
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iif lo accept
+        ct state established,related accept
+        ct state invalid drop
+
+        # WireGuard von aussen
+        udp dport {{ punkt_wg_port }} accept
+
+        # Oberflaeche nur aus dem Tunnel. Port 8443, weil rootless Docker keine Ports
+        # unter 1024 veroeffentlicht.
+        iifname "{{ punkt_wg_interface }}" tcp dport 8443 accept
+
+{% if punkt_ssh_nur_tunnel %}
+        # SSH nur ueber den Tunnel. Der Weg zurueck bei kaputtem WireGuard ist die
+        # Proxmox-Konsole.
+        iifname "{{ punkt_wg_interface }}" tcp dport 22 accept
+{% else %}
+        # SSH aus dem LAN erlaubt. Entscheidung noch offen, siehe docs/netzwerk.md 2.1.
+        ip saddr {{ punkt_lan_netz }} tcp dport 22 accept
+        iifname "{{ punkt_wg_interface }}" tcp dport 22 accept
+{% endif %}
+
+        icmp type echo-request limit rate 5/second accept
+        icmpv6 type { echo-request, nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+
+        limit rate 10/minute log prefix "punkt-input-drop " level info
+    }
+
+    chain output {
+        type filter hook output priority filter; policy drop;
+
+        oif lo accept
+        ct state established,related accept
+
+        # DNS nur zum bekannten Resolver
+        ip daddr {{ punkt_dns_resolver }} udp dport 53 accept
+        ip daddr {{ punkt_dns_resolver }} tcp dport 53 accept
+
+        # DHCP, falls die VM ihre Adresse bezieht
+        udp sport 68 udp dport 67 accept
+
+        # WireGuard-Handshake nach aussen
+        udp sport {{ punkt_wg_port }} accept
+
+        # Antworten im Tunnel
+        oifname "{{ punkt_wg_interface }}" accept
+
+        # NTP zum LAN-Gateway oder Resolver. Zeitsynchronitaet ist fuer Termine und
+        # Zertifikate noetig.
+        ip daddr {{ punkt_dns_resolver }} udp dport 123 accept
+
+{% if punkt_wartungsfenster | default(false) %}
+        # WARTUNGSFENSTER OFFEN. Nur fuer Paket- und Modelldownloads. Nach Abschluss
+        # ohne diesen Schalter erneut ausrollen und den Rueckbau pruefen.
+        meta skuid 0 tcp dport { 80, 443 } accept
+        meta skuid {{ getent_passwd[punkt_nutzer][1] }} tcp dport { 80, 443 } accept
+        log prefix "punkt-wartung-erlaubt " level warn
+{% endif %}
+
+        limit rate 10/minute log prefix "punkt-output-drop " level info
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        # Rueckweg fuer den Container-Netzstack, nur bestehende Verbindungen.
+        ct state established,related accept
+
+        limit rate 10/minute log prefix "punkt-forward-drop " level info
+    }
+}

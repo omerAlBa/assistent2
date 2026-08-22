@@ -1,0 +1,86 @@
+---
+# Rootless Docker, siehe ADR-0001. Der systemweite Daemon wird ausdruecklich abgeschaltet:
+# es soll kein rootful Docker daneben laufen.
+
+- name: Verzeichnis fuer Paketschluessel
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Docker-Paketschluessel
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/debian/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Docker-Paketquelle
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ 'amd64' if ansible_facts['architecture'] == 'x86_64' else ansible_facts['architecture'] }}
+      signed-by=/etc/apt/keyrings/docker.asc]
+      https://download.docker.com/linux/debian {{ punkt_docker_apt_ausgabe }} stable
+    filename: docker
+    state: present
+
+- name: Docker installieren
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+      - docker-ce-rootless-extras
+    state: present
+    update_cache: true
+
+- name: Systemweiten Docker-Daemon abschalten
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+    masked: true
+  loop:
+    - docker.service
+    - docker.socket
+  failed_when: false
+
+- name: Rootless Docker einrichten
+  become: true
+  become_user: "{{ punkt_nutzer }}"
+  ansible.builtin.command:
+    cmd: /usr/bin/dockerd-rootless-setuptool.sh install --skip-iptables
+    creates: "{{ punkt_heim }}/.config/systemd/user/docker.service"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ getent_passwd[punkt_nutzer][1] }}"
+    PATH: /usr/bin:/bin:/usr/sbin:/sbin
+
+- name: Umgebung des Dienstnutzers
+  ansible.builtin.blockinfile:
+    path: "{{ punkt_heim }}/.bashrc"
+    create: true
+    owner: "{{ punkt_nutzer }}"
+    group: "{{ punkt_gruppe }}"
+    mode: "0644"
+    marker: "# {mark} von Ansible verwaltet, punkt"
+    block: |
+      # Rootless Docker spricht ueber den Socket im Nutzerlauf, nicht ueber /var/run.
+      export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+      export DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/docker.sock"
+      export PATH="/usr/bin:$PATH"
+
+- name: Docker-Dienst des Nutzers aktivieren
+  become: true
+  become_user: "{{ punkt_nutzer }}"
+  ansible.builtin.systemd_service:
+    name: docker.service
+    scope: user
+    enabled: true
+    state: started
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ getent_passwd[punkt_nutzer][1] }}"

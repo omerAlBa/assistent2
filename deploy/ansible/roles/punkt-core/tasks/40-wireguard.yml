@@ -1,0 +1,55 @@
+---
+# WireGuard, Phase-1-DoD Punkt 4. Der private Schluessel wird auf der VM erzeugt und
+# verlaesst sie nicht. Er steht nicht im Repo und nicht in Ansible-Variablen.
+
+- name: Verzeichnis fuer WireGuard
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Privaten Schluessel erzeugen
+  ansible.builtin.shell:
+    cmd: "umask 077 && wg genkey > /etc/wireguard/privatschluessel"
+    creates: /etc/wireguard/privatschluessel
+
+- name: Privaten Schluessel lesen
+  ansible.builtin.slurp:
+    src: /etc/wireguard/privatschluessel
+  register: punkt_wg_privat
+  no_log: true
+
+- name: Oeffentlichen Schluessel ableiten
+  ansible.builtin.shell:
+    cmd: "wg pubkey < /etc/wireguard/privatschluessel > /etc/wireguard/oeffentlicherschluessel"
+    creates: /etc/wireguard/oeffentlicherschluessel
+
+- name: Oeffentlichen Schluessel anzeigen
+  ansible.builtin.command:
+    cmd: cat /etc/wireguard/oeffentlicherschluessel
+  register: punkt_wg_oeffentlich
+  changed_when: false
+
+- name: Oeffentlichen Schluessel ausgeben
+  ansible.builtin.debug:
+    msg: >-
+      Oeffentlicher Schluessel der VM: {{ punkt_wg_oeffentlich.stdout }} .
+      Dieser Wert gehoert in die Peer-Konfiguration von Telefon und Rechner.
+
+- name: Konfiguration schreiben
+  ansible.builtin.template:
+    src: wg0.conf.j2
+    dest: "/etc/wireguard/{{ punkt_wg_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: wireguard neu starten
+
+- name: WireGuard aktivieren
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ punkt_wg_interface }}"
+    enabled: true
+    state: started

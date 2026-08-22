@@ -1,0 +1,134 @@
+---
+# Ausbringen von punkt selbst. Erzeugt keine Zugangsdaten und raet keine Werte: wo etwas
+# fehlt, bricht die Rolle mit einer Anweisung ab.
+
+- name: Zielverzeichnis
+  ansible.builtin.file:
+    path: "{{ punkt_verzeichnis }}"
+    state: directory
+    owner: "{{ punkt_nutzer }}"
+    group: "{{ punkt_gruppe }}"
+    mode: "0750"
+
+- name: Quellen uebertragen
+  ansible.posix.synchronize:
+    src: "{{ playbook_dir }}/../../"
+    dest: "{{ punkt_verzeichnis }}/"
+    delete: true
+    rsync_opts:
+      - "--exclude=.git"
+      - "--exclude=.claude"
+      - "--exclude=__pycache__"
+      - "--exclude=*.pyc"
+      - "--exclude=deploy/ansible/inventory.ini"
+  # Sobald das Git-Remote festgelegt ist, kann das durch ein git-Auschecken ersetzt
+  # werden. Bis dahin wird vom Steuerrechner kopiert.
+
+- name: Rechte im Zielverzeichnis
+  ansible.builtin.file:
+    path: "{{ punkt_verzeichnis }}"
+    state: directory
+    owner: "{{ punkt_nutzer }}"
+    group: "{{ punkt_gruppe }}"
+    recurse: true
+
+- name: Verzeichnis fuer Modellgewichte
+  ansible.builtin.file:
+    path: "{{ punkt_verzeichnis }}/modelle"
+    state: directory
+    owner: "{{ punkt_nutzer }}"
+    group: "{{ punkt_gruppe }}"
+    mode: "0750"
+
+- name: Zertifikate erzeugen
+  ansible.builtin.command:
+    cmd: "bash {{ punkt_verzeichnis }}/deploy/tls/erzeuge-zertifikate.sh"
+    creates: "{{ punkt_konfig_verzeichnis }}/tls/server.pem"
+  environment:
+    WG_ADRESSE: "{{ punkt_wg_adresse }}"
+    DIENSTNUTZER: "{{ punkt_nutzer }}"
+    ZIEL: "{{ punkt_konfig_verzeichnis }}/tls"
+
+- name: Vorlage der Umgebungsdatei ablegen
+  ansible.builtin.copy:
+    src: "{{ punkt_verzeichnis }}/deploy/env/punkt.env.beispiel"
+    dest: "{{ punkt_konfig_verzeichnis }}/punkt.env"
+    remote_src: true
+    owner: "{{ punkt_nutzer }}"
+    group: "{{ punkt_gruppe }}"
+    mode: "0600"
+    force: false
+
+- name: Umgebungsdatei einlesen
+  ansible.builtin.slurp:
+    src: "{{ punkt_konfig_verzeichnis }}/punkt.env"
+  register: punkt_env_inhalt
+  no_log: true
+
+- name: Umgebungsdatei muss ausgefuellt sein
+  ansible.builtin.assert:
+    that:
+      - (punkt_env_inhalt.content | b64decode).splitlines()
+        | select('match', '^[A-Z_]+=$') | list | length == 0
+    fail_msg: >-
+      In {{ punkt_konfig_verzeichnis }}/punkt.env stehen noch leere Werte. Die Datei von
+      Hand ausfuellen, Passwoerter lokal erzeugen, danach erneut ausrollen. Es werden
+      keine Platzhalter eingesetzt, siehe HANDOFF.md Abschnitt 11.
+
+- name: Radicale-Nutzerdatei muss vorhanden sein
+  ansible.builtin.stat:
+    path: "{{ punkt_konfig_verzeichnis }}/radicale-nutzer"
+  register: punkt_radicale_nutzer
+
+- name: Hinweis zur Radicale-Nutzerdatei
+  ansible.builtin.assert:
+    that:
+      - punkt_radicale_nutzer.stat.exists
+    fail_msg: >-
+      {{ punkt_konfig_verzeichnis }}/radicale-nutzer fehlt. Anlegen nach der Anleitung in
+      deploy/radicale/README.md. Das Passwort wird lokal erzeugt und nicht von Ansible.
+
+- name: Verzeichnis fuer die Nutzer-Unit
+  ansible.builtin.file:
+    path: "{{ punkt_heim }}/.config/systemd/user"
+    state: directory
+    owner: "{{ punkt_nutzer }}"
+    group: "{{ punkt_gruppe }}"
+    mode: "0755"
+
+- name: Stack-Unit ablegen
+  ansible.builtin.copy:
+    src: "{{ punkt_verzeichnis }}/deploy/systemd/punkt-stack.service"
+    dest: "{{ punkt_heim }}/.config/systemd/user/punkt-stack.service"
+    remote_src: true
+    owner: "{{ punkt_nutzer }}"
+    group: "{{ punkt_gruppe }}"
+    mode: "0644"
+  notify: stack neu laden
+
+- name: Modelldatei pruefen
+  ansible.builtin.find:
+    paths: "{{ punkt_verzeichnis }}/modelle"
+    patterns: "*.gguf"
+  register: punkt_modelle
+
+- name: Hinweis, wenn kein Modell vorhanden ist
+  ansible.builtin.debug:
+    msg: >-
+      Es liegt kein Modell in {{ punkt_verzeichnis }}/modelle. Der Stack wird nicht
+      gestartet. Modell im Wartungsfenster laden mit deploy/models/download.sh, Hash
+      gegen deploy/models/HASHES pruefen, dann erneut ausrollen.
+  when: punkt_modelle.matched == 0
+
+- name: Stack aktivieren und starten
+  become: true
+  become_user: "{{ punkt_nutzer }}"
+  ansible.builtin.systemd_service:
+    name: punkt-stack.service
+    scope: user
+    enabled: true
+    state: started
+    daemon_reload: true
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ getent_passwd[punkt_nutzer][1] }}"
+  when: punkt_modelle.matched > 0
