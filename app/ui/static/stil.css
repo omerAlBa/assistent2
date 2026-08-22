@@ -140,3 +140,77 @@ footer {
 footer a {
   color: inherit;
 }
+
+.hinweis-klein {
+  color: var(--gedaempft);
+  font-size: 0.8125rem;
+}
+
+section h2 {
+  font-size: 1.05rem;
+  margin: 2rem 0 0.5rem;
+}
+
+section:first-of-type h2 {
+  margin-top: 0;
+}
+
+.aufnahme .status {
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+  min-height: 1.2em;
+}
+
+.aufnahme-ergebnis {
+  margin-top: 0.75rem;
+}
+
+.aufnahme-ergebnis h3 {
+  font-size: 0.9rem;
+  margin: 0.9rem 0 0.3rem;
+}
+
+.aufnahme-ergebnis ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.aufnahme-ergebnis audio,
+.ansage audio {
+  display: block;
+  margin-top: 0.5rem;
+  width: 100%;
+  max-width: 20rem;
+}
+
+.aufnahme-ergebnis .bestaetigung {
+  font-weight: 600;
+}
+
+.aufnahme-ergebnis .transkript {
+  margin-top: 0.75rem;
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+}
+
+.aufnahme-ergebnis .transkript p {
+  white-space: pre-wrap;
+}
+
+.ansagen-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ansage {
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  background: var(--flaeche);
+}
+
+.ansage-text {
+  display: block;
+}

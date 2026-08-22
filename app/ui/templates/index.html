@@ -1,28 +1,49 @@
 {% extends "basis.html" %}
 
 {% block inhalt %}
-<form action="/frage"
-      method="post"
-      hx-post="/frage"
-      hx-target="#antwortbereich"
-      hx-swap="innerHTML"
-      hx-indicator="#warte">
-  <label for="frage">Frage</label>
-  <textarea id="frage"
-            name="frage"
-            rows="4"
-            maxlength="{{ max_zeichen }}"
-            placeholder="Frage auf Deutsch eingeben"
-            autofocus></textarea>
+<section data-rolle="aufnahme" class="aufnahme">
+  <h2>Diktat</h2>
   <div class="zeile">
-    <button type="submit">Fragen</button>
-    <span id="warte" class="warte">
-      Das Sprachmodell rechnet. Auf dieser Hardware dauert das ueblicherweise 10 bis 30 Sekunden.
-    </span>
+    <button type="button" data-rolle="knopf-druck">Gedrueckt halten zum Sprechen</button>
+    <button type="button" data-rolle="knopf-sitzung">Sitzung starten</button>
   </div>
-</form>
+  <p data-rolle="aufnahme-status" class="status">Bereit.</p>
+  <div data-rolle="aufnahme-ergebnis" class="aufnahme-ergebnis" aria-live="polite"></div>
+</section>
 
-<section id="antwortbereich" aria-live="polite">
-  {% include "teile/antwort.html" %}
+<section data-rolle="ansagen" class="ansagen">
+  <h2>Ansagen</h2>
+  <p class="hinweis-klein">
+    Tagesplan und Tageszusammenfassung erscheinen hier, solange diese Seite offen
+    ist. War die Seite nicht offen, werden sie beim naechsten Aufruf nachgeholt.
+  </p>
+  <ul data-rolle="ansagen-liste" class="ansagen-liste"></ul>
+</section>
+
+<section class="frage">
+  <h2>Frage</h2>
+  <form action="/frage"
+        method="post"
+        hx-post="/frage"
+        hx-target="#antwortbereich"
+        hx-swap="innerHTML"
+        hx-indicator="#warte">
+    <label for="frage">Frage</label>
+    <textarea id="frage"
+              name="frage"
+              rows="4"
+              maxlength="{{ max_zeichen }}"
+              placeholder="Frage auf Deutsch eingeben"></textarea>
+    <div class="zeile">
+      <button type="submit">Fragen</button>
+      <span id="warte" class="warte">
+        Das Sprachmodell rechnet. Auf dieser Hardware dauert das ueblicherweise 10 bis 30 Sekunden.
+      </span>
+    </div>
+  </form>
+
+  <section id="antwortbereich" aria-live="polite">
+    {% include "teile/antwort.html" %}
+  </section>
 </section>
 {% endblock %}

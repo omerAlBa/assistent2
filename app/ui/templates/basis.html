@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titel %}punkt{% endblock %}</title>
   <link rel="stylesheet" href="/static/stil.css">
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#1c1c1a">
   {# Lokal ausgeliefert, kein CDN. Regel 1 und Regel 3. Fehlt die Datei, funktioniert
      das Formular trotzdem, siehe app/ui/static/HERKUNFT.md. #}
   <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/recorder.js" defer></script>
 </head>
 <body>
   <header>
@@ -22,6 +25,11 @@
   <footer>
     <p>Modell: <code>{{ modell }}</code>. Laeuft ausschliesslich lokal, keine externen Dienste.</p>
     <p><a href="/v1/system/status">Zustand der Dienste</a></p>
+    <p class="hinweis-klein">
+      Diktate werden nur aufgenommen, solange diese Seite im Vordergrund ist.
+      Sperrt sich der Bildschirm oder wechselt die App, stoppt der Browser das
+      Mikrofon.
+    </p>
   </footer>
 </body>
 </html>
