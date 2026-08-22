@@ -6,7 +6,7 @@ Wert muss den Start abbrechen und darf nicht durch einen Platzhalter ersetzt wer
 siehe HANDOFF.md Abschnitt 11.
 """
 
-from datetime import time
+from datetime import datetime, time
 from functools import lru_cache
 from pathlib import Path
 
@@ -39,6 +39,13 @@ class Einstellungen(BaseSettings):
     radicale_nutzer: str
     radicale_passwort: SecretStr
 
+    # Transkription, eigener Dienst, siehe ADR-0006.
+    stt_url: str = "http://stt:8090"
+    stt_zeitgrenze_s: float = 120.0
+
+    # Sprachausgabe, laeuft im Anwendungsprozess, siehe ADR-0006 und HANDOFF.md 3.1.
+    piper_stimme_pfad: Path
+
     # TLS, gegenseitige Authentisierung. Siehe deploy/tls/erzeuge-zertifikate.sh.
     punkt_tls_zertifikat: Path
     punkt_tls_schluessel: Path
@@ -65,11 +72,11 @@ class Einstellungen(BaseSettings):
             )
         return wert
 
-    @field_validator("punkt_tls_zertifikat", "punkt_tls_schluessel", "punkt_tls_ca")
+    @field_validator("punkt_tls_zertifikat", "punkt_tls_schluessel", "punkt_tls_ca", "piper_stimme_pfad")
     @classmethod
     def _datei_vorhanden(cls, wert: Path) -> Path:
         if not wert.is_file():
-            raise ValueError(f"TLS-Datei fehlt: {wert}")
+            raise ValueError(f"Datei fehlt: {wert}")
         return wert
 
     def ist_ruhezeit(self, jetzt: time) -> bool:
@@ -82,6 +89,14 @@ class Einstellungen(BaseSettings):
         if self.ruhezeit_von < self.ruhezeit_bis:
             return self.ruhezeit_von <= jetzt < self.ruhezeit_bis
         return jetzt >= self.ruhezeit_von or jetzt < self.ruhezeit_bis
+
+    def sollte_sprechen(self, jetzt: datetime) -> bool:
+        """Wahr, wenn zu diesem Zeitpunkt eine Sprachausgabe erfolgen darf.
+
+        Buendelt die Zeitzonen-Behandlung an einer Stelle, damit Aufrufer nicht selbst
+        ``timetz().replace(tzinfo=None)`` wiederholen und dabei Fehler machen koennen.
+        """
+        return not self.ist_ruhezeit(jetzt.timetz().replace(tzinfo=None))
 
 
 @lru_cache(maxsize=1)

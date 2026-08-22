@@ -14,12 +14,13 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import VERSION
-from app.api.abhaengigkeiten import konfiguration, llama, zeitplaner
+from app.api.abhaengigkeiten import konfiguration, llama, stt, zeitplaner
 from app.config import Einstellungen
 from app.db import sitzung
 from app.kalender import caldav
 from app.llm.client import LlamaKlient
 from app.scheduler.jobs import Zeitplaner
+from app.stt.klient import SttKlient
 
 _log = logging.getLogger(__name__)
 
@@ -30,6 +31,7 @@ class Zustand(BaseModel):
     version: str
     datenbank: bool
     sprachmodell: bool
+    transkription: bool
     kalender: bool
     zeitplaner: bool
     modell: str
@@ -43,6 +45,7 @@ async def gesundheit() -> dict[str, str]:
 @router.get("/v1/system/status", response_model=Zustand)
 async def status(
     klient: LlamaKlient = Depends(llama),
+    transkriptionsklient: SttKlient = Depends(stt),
     einstellungen: Einstellungen = Depends(konfiguration),
     planer: Zeitplaner = Depends(zeitplaner),
 ) -> Zustand:
@@ -65,6 +68,7 @@ async def status(
         version=VERSION,
         datenbank=datenbank_ok,
         sprachmodell=await klient.bereit(),
+        transkription=await transkriptionsklient.bereit(),
         kalender=kalender_ok,
         zeitplaner=planer.laeuft,
         modell=einstellungen.llama_modell,

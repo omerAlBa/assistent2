@@ -1,0 +1,1 @@
+"""Sprachausgabe ueber Piper."""
