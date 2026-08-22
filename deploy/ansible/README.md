@@ -3,6 +3,12 @@
 Richtet die VM ein: Grundsystem, Dienstnutzer, rootless Docker, WireGuard, Firewall und
 den Compose-Stack. Deckt die Phase-1-DoD-Punkte 1 bis 5 ab.
 
+**Einfachster Weg fuer eine einzelne VM:** `deploy/bootstrap.sh` fuehrt diese Rolle
+lokal auf `punkt-core` aus, ohne Kontrollrechner und ohne SSH-Einrichtung, und laedt
+im Anschluss auch die Modelle. Siehe `deploy/README-bootstrap.md` beziehungsweise den
+Abschnitt "Inbetriebnahme" im Haupt-README. Diese Datei hier beschreibt den Weg von
+einem Kontrollrechner aus, etwa wenn spaeter mehr als eine VM verwaltet wird.
+
 ## Vor dem ersten Ausrollen
 
 1. `inventory.beispiel.ini` nach `inventory.ini` kopieren und ausfuellen

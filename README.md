@@ -76,8 +76,16 @@ python3 -m venv .venv
 
 ## Inbetriebnahme
 
-Reihenfolge und Einzelheiten in [deploy/ansible/README.md](deploy/ansible/README.md).
-Grob:
+**Eine VM, ohne Kontrollrechner:** Repo-Kopie auf `punkt-core` hochladen und dort als
+root `./deploy/bootstrap.sh` ausfuehren. Fuehrt dieselbe Ansible-Rolle lokal aus und
+laedt im Anschluss die konfigurierten Modelle, siehe
+[deploy/README-bootstrap.md](deploy/README-bootstrap.md) und ADR-0013. Der erste
+Durchlauf bricht regelmaessig an `/etc/punkt/punkt.env` und der Radicale-Nutzerdatei
+ab, das ist beabsichtigt (siehe HANDOFF.md Abschnitt 11) und nach dem Ausfuellen mit
+einem erneuten Aufruf zu beheben.
+
+**Von einem Kontrollrechner aus**, etwa mit mehreren VMs: Ablauf und Einzelheiten in
+[deploy/ansible/README.md](deploy/ansible/README.md). Grob:
 
 1. `ansible-playbook playbook.yml`, bricht bei noch leerer `punkt.env` ab
 2. `/etc/punkt/punkt.env` ausfuellen, Radicale-Nutzerdatei anlegen
@@ -86,6 +94,8 @@ Grob:
    Piper-Stimme nach `deploy/models/piper/README.md`
 4. Erneut ausrollen, der Stack startet
 5. `deploy/smoke.sh` prueft die Phase-1-Punkte 1 bis 11
+
+Beide Wege fuehren dieselbe Ansible-Rolle aus und enden am selben Zustand.
 
 ## Stand
 

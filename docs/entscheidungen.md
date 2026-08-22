@@ -488,3 +488,51 @@ Position in der Liste.
   aus derselben Aeusserung wuerden dieselbe UID erhalten und einander ueberschreiben.
   In der Praxis unwahrscheinlich (ein Diktat nennt denselben Termin nicht zweimal
   identisch), aber nicht ausgeschlossen.
+
+---
+
+## ADR-0013 – Ein Installationsskript, das die Ansible-Rolle lokal ausfuehrt
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Der Nutzer wollte ein einzelnes Skript, das er auf `punkt-core` hochlaedt und laufen
+laesst, und das "alles installiert, Docker-Systeme erstellt, ready to go". Die
+bestehende Ansible-Rolle aus Phase 1 erledigt bereits alles Notwendige, ist aber fuer
+den Betrieb von einem Kontrollrechner aus mit Inventar und SSH-Zugriff ausgelegt.
+
+### Entscheidung
+
+`deploy/bootstrap.sh` fuehrt dieselbe Ansible-Rolle **lokal** aus
+(`ansible_connection=local`, kein SSH, kein Kontrollrechner), statt die Logik in Bash
+nachzubauen. Ein neuer Rollen-Schalter `punkt_lokal_quelle` ueberspringt den
+rsync-Schritt, weil Quelle und Ziel bei einem lokalen Lauf dieselbe hochgeladene Kopie
+sind. `deploy/lade-modelle.sh` ergaenzt das Wartungsfenster fuer Modell-Downloads
+(gesteuert ueber `deploy/bootstrap.env`, Vorlage `deploy/bootstrap.env.beispiel`), und
+`deploy/bootstrap.sh` ruft am Ende `deploy/smoke.sh` auf.
+
+### Begruendung
+
+Eine zweite, in Bash nachgebaute Fassung der nftables- und WireGuard-Konfiguration
+haette exakt das Problem geschaffen, das `docs/netzwerk.md` schon in Phase 1 als Grund
+nennt, warum der nftables-Regelsatz nur als eine Jinja-Vorlage existiert: "Zwei Ablagen
+fuer denselben Regelsatz wuerden auseinanderlaufen." Ein Wrapper, der dieselbe Rolle
+lokal aufruft statt sie zu duplizieren, gibt dem Nutzer die gewuenschte Bedienung
+("ein Skript hochladen und laufen lassen") ohne dieses Risiko.
+
+### Folgen
+
+- Die Rolle bleibt die einzige Quelle fuer Firewall und WireGuard, egal ob sie von
+  einem Kontrollrechner oder lokal aufgerufen wird.
+- Der erste Aufruf bricht regelmaessig ab, an `/etc/punkt/punkt.env` oder der
+  Radicale-Nutzerdatei: gewollt, siehe HANDOFF.md Abschnitt 11, keine erfundenen
+  Zugangsdaten.
+- `deploy/ansible/inventory.lokal.ini` wird bei jedem Lauf neu geschrieben und gehoert
+  nicht von Hand gepflegt, siehe `.gitignore`.
+- Die Ansible-Rolle vom Kontrollrechner aus (README in `deploy/ansible/README.md`)
+  bleibt unveraendert nutzbar; `deploy/bootstrap.sh` ist eine zusaetzliche, keine
+  ersetzende Bedienung.
+- Der Whisper-Umwandlungspfad in `deploy/lade-modelle.sh` ist eine direkte Umsetzung
+  der ohnehin schon als ungeprueft gekennzeichneten Schritte aus
+  `deploy/models/whisper/README.md`, nicht zusaetzlich verifiziert.
