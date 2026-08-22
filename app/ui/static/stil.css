@@ -1,0 +1,142 @@
+/* Schlichte Oberflaeche, lesbar auf Telefon und Rechner. Keine Fremdressourcen. */
+
+:root {
+  --grund: #fbfbfa;
+  --schrift: #1c1c1a;
+  --gedaempft: #5c5c58;
+  --rand: #d8d8d4;
+  --flaeche: #ffffff;
+  --warnung: #8a2d2d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #14140f;
+    --schrift: #e8e8e2;
+    --gedaempft: #9a9a92;
+    --rand: #33332c;
+    --flaeche: #1c1c17;
+    --warnung: #e0857f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+  max-width: 44rem;
+  background: var(--grund);
+  color: var(--schrift);
+  font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  letter-spacing: 0.02em;
+}
+
+.hinweis,
+footer {
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+}
+
+form {
+  margin: 1.5rem 0;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+textarea {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  background: var(--flaeche);
+  color: var(--schrift);
+  font: inherit;
+  resize: vertical;
+}
+
+.zeile {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+  flex-wrap: wrap;
+}
+
+button {
+  padding: 0.5rem 1.1rem;
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  background: var(--flaeche);
+  color: var(--schrift);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--schrift);
+}
+
+/* Der Wartehinweis ist ohne HTMX unsichtbar und wird von HTMX beim Senden gezeigt.
+   Die Dauer wird ausdruecklich benannt, statt sie zu verstecken. */
+.warte {
+  display: none;
+  color: var(--gedaempft);
+  font-size: 0.875rem;
+}
+
+.warte.htmx-request,
+.htmx-request .warte {
+  display: inline;
+}
+
+.antwort {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  background: var(--flaeche);
+}
+
+.antwort .text {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+}
+
+.antwort .dauer {
+  margin: 0;
+  color: var(--gedaempft);
+  font-size: 0.8125rem;
+}
+
+.fehler {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--warnung);
+  border-radius: 6px;
+  color: var(--warnung);
+}
+
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.875em;
+}
+
+footer {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rand);
+}
+
+footer a {
+  color: inherit;
+}

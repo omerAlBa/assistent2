@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titel %}punkt{% endblock %}</title>
+  <link rel="stylesheet" href="/static/stil.css">
+  {# Lokal ausgeliefert, kein CDN. Regel 1 und Regel 3. Fehlt die Datei, funktioniert
+     das Formular trotzdem, siehe app/ui/static/HERKUNFT.md. #}
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>punkt</h1>
+    <p class="hinweis">Ansagen sind sofort. Antworten dauern.</p>
+  </header>
+
+  <main>
+    {% block inhalt %}{% endblock %}
+  </main>
+
+  <footer>
+    <p>Modell: <code>{{ modell }}</code>. Laeuft ausschliesslich lokal, keine externen Dienste.</p>
+    <p><a href="/v1/system/status">Zustand der Dienste</a></p>
+  </footer>
+</body>
+</html>

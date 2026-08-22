@@ -1,0 +1,13 @@
+{# Wird sowohl in die Seite eingebunden als auch von HTMX einzeln nachgeladen. #}
+{% if fehler %}
+  <p class="fehler">{{ fehler }}</p>
+{% elif antwort %}
+  <article class="antwort">
+    <p class="text">{{ antwort }}</p>
+    <p class="dauer">
+      Dauer: {{ "%.1f"|format(latenz_ms / 1000) }} Sekunden
+      {%- if tokens_pro_s %}, {{ tokens_pro_s }} Token pro Sekunde{% endif -%}
+      . Modell: <code>{{ modell }}</code>
+    </p>
+  </article>
+{% endif %}

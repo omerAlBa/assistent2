@@ -1,0 +1,28 @@
+{% extends "basis.html" %}
+
+{% block inhalt %}
+<form action="/frage"
+      method="post"
+      hx-post="/frage"
+      hx-target="#antwortbereich"
+      hx-swap="innerHTML"
+      hx-indicator="#warte">
+  <label for="frage">Frage</label>
+  <textarea id="frage"
+            name="frage"
+            rows="4"
+            maxlength="{{ max_zeichen }}"
+            placeholder="Frage auf Deutsch eingeben"
+            autofocus></textarea>
+  <div class="zeile">
+    <button type="submit">Fragen</button>
+    <span id="warte" class="warte">
+      Das Sprachmodell rechnet. Auf dieser Hardware dauert das ueblicherweise 10 bis 30 Sekunden.
+    </span>
+  </div>
+</form>
+
+<section id="antwortbereich" aria-live="polite">
+  {% include "teile/antwort.html" %}
+</section>
+{% endblock %}
