@@ -56,3 +56,14 @@ async def sitzung() -> AsyncIterator[AsyncSession]:
         raise RuntimeError("Datenbank nicht eingerichtet")
     async with _sitzungsfabrik() as offen:
         yield offen
+
+
+def sitzungsfabrik() -> async_sessionmaker[AsyncSession]:
+    """Fuer Aufrufer ausserhalb von FastAPI, etwa den Zeitplaner.
+
+    Dort gibt es kein Depends, also braucht es die Fabrik selbst statt des
+    generator-basierten ``sitzung()``.
+    """
+    if _sitzungsfabrik is None:
+        raise RuntimeError("Datenbank nicht eingerichtet")
+    return _sitzungsfabrik

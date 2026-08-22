@@ -23,6 +23,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    LargeBinary,
     SmallInteger,
     String,
     Text,
@@ -39,6 +40,7 @@ AUFNAHME_STATUS = ("aufgenommen", "transkribiert", "fehler", "geloescht")
 AUFGABE_STATUS = ("offen", "erledigt", "verworfen")
 TERMIN_SYNC_STATUS = ("offen", "geschrieben", "fehler", "konflikt")
 KORREKTUR_TYP = ("transkript", "aufgabe", "termin", "notiz")
+ANSAGE_ART = ("bestaetigung", "tagesplan", "tageszusammenfassung")
 
 
 def _liste(werte: tuple[str, ...]) -> str:
@@ -192,6 +194,34 @@ class Einstellung(Basis):
     wert: Mapped[str] = mapped_column(Text, nullable=False)
     aktualisiert_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Ansage(Basis):
+    """Eine vom Zeitplaner erzeugte Ansage, siehe ADR-0011.
+
+    Bestaetigungen nach einem Diktat laufen nicht ueber diese Tabelle, sondern direkt
+    als Teil der Antwort auf POST /v1/aufnahme: sie sind eine Reaktion auf eine
+    Nutzeraktion, keine unaufgeforderte Ansage.
+    """
+
+    __tablename__ = "ansage"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    art: Mapped[str] = mapped_column(String(30), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    audio: Mapped[bytes | None] = mapped_column(LargeBinary)
+    erstellt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Gesetzt, sobald ein Browser die Ansage empfangen oder abgeholt hat. Ohne
+    # Verbindung bei der Erzeugung wird sie beim naechsten Seitenaufruf nachgeholt,
+    # siehe ADR-0011.
+    abgeholt_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(f"art in ({_liste(ANSAGE_ART)})", name="ck_ansage_art"),
+        Index("ix_ansage_unabgeholt", "abgeholt_am"),
     )
 
 
