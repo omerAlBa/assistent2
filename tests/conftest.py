@@ -16,7 +16,7 @@ from app.config import Einstellungen, einstellungen
 @pytest.fixture
 def tls_dateien(tmp_path):
     pfade = {}
-    for name in ("zertifikat.pem", "schluessel.pem", "ca.pem"):
+    for name in ("zertifikat.pem", "schluessel.pem", "ca.pem", "piper-stimme.onnx"):
         datei = tmp_path / name
         datei.write_text("")
         pfade[name] = datei
@@ -33,6 +33,8 @@ def testeinstellungen(tls_dateien, monkeypatch) -> Einstellungen:
         "RADICALE_KALENDER": "testkalender",
         "RADICALE_NUTZER": "testnutzer",
         "RADICALE_PASSWORT": "testwert-kein-echtes-passwort",
+        "STT_URL": "http://stt:8090",
+        "PIPER_STIMME_PFAD": str(tls_dateien["piper-stimme.onnx"]),
         "PUNKT_TLS_ZERTIFIKAT": str(tls_dateien["zertifikat.pem"]),
         "PUNKT_TLS_SCHLUESSEL": str(tls_dateien["schluessel.pem"]),
         "PUNKT_TLS_CA": str(tls_dateien["ca.pem"]),

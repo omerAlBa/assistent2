@@ -1,6 +1,7 @@
 """Einstellungen und Ruhezeiten."""
 
-from datetime import time
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -58,3 +59,14 @@ def test_gleiche_grenzen_bedeuten_keine_ruhezeit(testeinstellungen, monkeypatch)
     monkeypatch.setenv("RUHEZEIT_BIS", "08:00")
     einstellungen = Einstellungen()
     assert einstellungen.ist_ruhezeit(time(8, 0)) is False
+
+
+def test_sollte_sprechen_buendelt_ruhezeit_und_zeitzone(testeinstellungen):
+    # Vorgabe ist 22:00 bis 07:00. Wird von app/api/aufnahme.py und
+    # app/scheduler/jobs.py gleich benutzt, um Doppelimplementierung der
+    # Zeitzonen-Behandlung zu vermeiden.
+    zeitzone = ZoneInfo(testeinstellungen.zeitzone)
+    mitten_in_der_ruhezeit = datetime(2026, 8, 22, 23, 30, tzinfo=zeitzone)
+    ausserhalb = datetime(2026, 8, 22, 12, 0, tzinfo=zeitzone)
+    assert testeinstellungen.sollte_sprechen(mitten_in_der_ruhezeit) is False
+    assert testeinstellungen.sollte_sprechen(ausserhalb) is True
