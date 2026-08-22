@@ -14,6 +14,8 @@ secrets/
 # Nutzernamen der konkreten Installation.
 deploy/ansible/inventory.ini
 deploy/ansible/group_vars/
+# Wird von deploy/bootstrap.sh bei jedem Lauf neu geschrieben, siehe ADR-0013.
+deploy/ansible/inventory.lokal.ini
 
 # Modellgewichte. Werden per deploy/models/download.sh geladen und gegen HASHES geprueft.
 # Die Verzeichnisse selbst und ihre README duerfen bleiben, nur die Gewichte darin
