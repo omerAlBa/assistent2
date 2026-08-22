@@ -1,0 +1,20 @@
+# Nur Werkzeugkonfiguration. Abhaengigkeiten stehen in requirements.txt, weil der
+# Anwendungscontainer mit pip und einer Lock-Datei mit Hashes baut.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_mode = "auto"
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true

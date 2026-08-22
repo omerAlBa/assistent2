@@ -1,0 +1,16 @@
+{
+  "_hinweis": "Nur ein Formatbeispiel. Vor der Messung durch echte eigene Diktate ersetzen, siehe README.md in diesem Verzeichnis.",
+  "transkript": "Ich muss noch die Reifen wechseln lassen, am besten bis Freitag. Und am Mittwoch um halb drei ist der Termin beim Zahnarzt, der dauert eine Dreiviertelstunde. Notiz an mich: die Rechnung von der Werkstatt liegt noch im Auto.",
+  "bezugsdatum": "2026-08-24",
+  "erwartet": {
+    "aufgaben": [
+      {"text": "Reifen wechseln lassen", "faellig_am": "2026-08-28"}
+    ],
+    "termine": [
+      {"titel": "Zahnarzt", "beginn": "2026-08-26T14:30", "ende": "2026-08-26T15:15"}
+    ],
+    "notizen": [
+      "Rechnung von der Werkstatt liegt im Auto"
+    ]
+  }
+}
