@@ -1,4 +1,5 @@
-# Anwendungscontainer: FastAPI, APScheduler, spaeter Whisper und Piper.
+# Anwendungscontainer: FastAPI, APScheduler, Piper. Whisper laeuft im eigenen Dienst,
+# siehe ADR-0006 und deploy/images/stt.
 #
 # Bau-Kontext ist die Repo-Wurzel, nicht dieses Verzeichnis, siehe compose.yml.
 #
@@ -15,6 +16,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /anwendung
+
+# ffmpeg normalisiert hochgeladenes Audio auf 16 kHz Mono WAV, bevor es den
+# STT-Dienst erreicht, siehe app/audio/verarbeitung.py und HANDOFF.md 12.3.
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 # Keine Telemetrie, Regel 2. Zusaetzlich zur Firewall.
 ENV DO_NOT_TRACK=1 \

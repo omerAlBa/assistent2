@@ -1,4 +1,4 @@
-# Compose-Stack fuer punkt, Phase 1. Rootless Docker, siehe ADR-0001.
+# Compose-Stack fuer punkt. Rootless Docker, siehe ADR-0001.
 #
 # Aufruf nie direkt, sondern ueber die systemd-User-Unit punkt-stack.service. Grund:
 # Variablen aus env_file stehen fuer die Interpolation in dieser Datei NICHT zur
@@ -6,7 +6,11 @@
 # werden. Die Unit uebergibt deploy/versionen.env und /etc/punkt/punkt.env.
 #
 # Von aussen erreichbar ist ausschliesslich app, gebunden an die WireGuard-Adresse.
-# postgres, llama und radicale veroeffentlichen keinen Port.
+# postgres, llama, radicale und stt veroeffentlichen keinen Port.
+#
+# stt ist ein eigener Dienst fuer die Transkription statt Whisper im Anwendungscontainer,
+# siehe ADR-0006: eigene Speichergrenze, eigener Neustart ohne den Rest des Stacks
+# anzufassen. Piper laeuft dagegen im app-Container, siehe HANDOFF.md 3.1.
 
 name: punkt
 
@@ -118,6 +122,38 @@ services:
     networks:
       - intern
 
+  stt:
+    <<: *standard
+    build:
+      context: images/stt
+      args:
+        IMAGE_PYTHON: ${IMAGE_PYTHON}
+    image: punkt/stt:phase2
+    environment:
+      TZ: ${ZEITZONE}
+      WHISPER_MODELL_PFAD: /modelle/${WHISPER_MODELL}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE}
+      WHISPER_THREADS: ${WHISPER_THREADS}
+    volumes:
+      - ${PUNKT_MODELLE_WHISPER}:/modelle:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    # Budget aus HANDOFF.md 3.1 sieht 1,5 GB resident vor. Die Grenze liegt darueber,
+    # analog zum llama-Dienst: ein Deckel gegen einen Ausreisser, keine Reservierung.
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8090/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      # Das Modell wird beim Start von der Platte gelesen.
+      start_period: 90s
+    networks:
+      - intern
+
   radicale:
     <<: *standard
     build:
@@ -155,7 +191,7 @@ services:
       dockerfile: deploy/images/app/Dockerfile
       args:
         IMAGE_PYTHON: ${IMAGE_PYTHON}
-    image: punkt/app:phase1
+    image: punkt/app:phase2
     env_file:
       - /etc/punkt/punkt.env
     environment:
@@ -166,20 +202,25 @@ services:
       - "${PUNKT_BIND_ADRESSE}:${PUNKT_PORT}:8443"
     volumes:
       - /etc/punkt/tls:/tls:ro
+      - ${PUNKT_MODELLE_PIPER}:/modelle-piper:ro
     read_only: true
     tmpfs:
-      # Arbeitsverzeichnis fuer Phase 2. Roh-Audio landet ausschliesslich hier und ist
-      # nach einem Neustart weg, siehe Regel 4. Groesse in Phase 2 pruefen, tmpfs
-      # zaehlt gegen mem_limit.
-      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+      # Roh-Audio und die normalisierte Zwischendatei landen ausschliesslich hier und
+      # sind nach einem Neustart weg, siehe Regel 4. Bemessen fuer die Obergrenze
+      # einer Sitzungsaufnahme (25 MB) plus die normalisierte WAV-Fassung mit etwas
+      # Puffer fuer mehrere kurz aufeinanderfolgende Anfragen. tmpfs zaehlt gegen
+      # mem_limit.
+      - /tmp:size=256m,mode=1777,noexec,nosuid,nodev
     cap_drop:
       - ALL
-    mem_limit: 1g
+    mem_limit: 1200m
     depends_on:
       # depends_on allein wartet nicht auf Betriebsbereitschaft, siehe HANDOFF.md 12.16.
       postgres:
         condition: service_healthy
       llama:
+        condition: service_healthy
+      stt:
         condition: service_healthy
       radicale:
         condition: service_healthy

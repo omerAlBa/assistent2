@@ -1,4 +1,4 @@
-# Abhaengigkeiten Phase 1.
+# Abhaengigkeiten der Anwendung, Phase 1 und Phase 2.
 #
 # Hier stehen Bereiche, keine exakten Versionen. Die exakten Versionen samt Hashes
 # entstehen im Wartungsfenster auf der VM und werden als requirements.lock committet:
@@ -9,8 +9,8 @@
 # Ab dann installiert der Bau ausschliesslich aus requirements.lock, siehe
 # deploy/images/app/Dockerfile. Ohne Lock ist die Lieferkette nicht festgelegt.
 #
-# Fuer Phase 2 kommen faster-whisper, silero-vad, piper-tts, caldav, icalendar und
-# python-multipart dazu. Jetzt noch nicht, das kostet nur Speicher und Bauzeit.
+# faster-whisper laeuft nicht hier, sondern im eigenen STT-Dienst, siehe ADR-0006 und
+# deploy/images/stt/requirements.txt.
 
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30,<1.0
@@ -28,3 +28,9 @@ pydantic-settings>=2.4,<3.0
 
 httpx>=0.27,<1.0
 apscheduler>=3.10,<4.0
+
+# Termine als ICS bauen, geschrieben wird per httpx-PUT, siehe app/kalender/caldav.py.
+icalendar>=5.0,<7.0
+
+# Sprachausgabe. Siehe app/tts/piper.py fuer den Hinweis zur ungeprueften API.
+piper-tts>=1.2,<2.0
