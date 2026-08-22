@@ -2,6 +2,11 @@
 # Vorgaben der Rolle. Alles mit AUSFUELLEN muss in group_vars oder im Inventar gesetzt
 # werden, sonst bricht die Rolle mit einer Meldung ab. Nichts davon wird geraten.
 
+# Wahr, wenn die Rolle direkt auf punkt-core laeuft (ansible_connection=local), nicht
+# von einem Kontrollrechner aus, siehe deploy/bootstrap.sh und ADR-0013. Ueberspringt
+# den rsync-Schritt, weil Quelle und Ziel dann dieselbe Kopie sind.
+punkt_lokal_quelle: false
+
 # --- Dienstnutzer -------------------------------------------------------------
 punkt_nutzer: punkt
 punkt_gruppe: punkt

@@ -21,8 +21,12 @@
       - "--exclude=__pycache__"
       - "--exclude=*.pyc"
       - "--exclude=deploy/ansible/inventory.ini"
-  # Sobald das Git-Remote festgelegt ist, kann das durch ein git-Auschecken ersetzt
-  # werden. Bis dahin wird vom Steuerrechner kopiert.
+      - "--exclude=deploy/ansible/inventory.lokal.ini"
+  when: not punkt_lokal_quelle
+  # Bei einem lokalen Lauf (deploy/bootstrap.sh, siehe ADR-0013) liegt die Kopie schon
+  # unter punkt_verzeichnis, ein rsync von dort nach dort waere ein Widerspruch in sich.
+  # Sobald das Git-Remote fuer einen echten Kontrollrechner genutzt wird, kann das durch
+  # ein git-Auschecken ersetzt werden.
 
 - name: Rechte im Zielverzeichnis
   ansible.builtin.file:
