@@ -214,13 +214,14 @@ RAM-Budget.
 
 ## ADR-0006 – Wo faster-whisper laeuft
 
-Datum 2026-08-22. Status: offen.
+Datum 2026-08-22, entschieden 2026-08-22 zu Beginn von Phase 2. Status: angenommen.
 
 ### Kontext
 
 Der Stack in Handoff 5 nennt faster-whisper als Bibliothek, das RAM-Budget in 3.1 fuehrt
-es als eigene Zeile. Damit ist nicht festgelegt, ob das Modell im App-Container geladen
-wird oder in einem eigenen Dienst laeuft.
+es als eigene Zeile. Damit war nicht festgelegt, ob das Modell im App-Container geladen
+wird oder in einem eigenen Dienst laeuft. Musste vor Phase-2-DoD-Punkt 2 entschieden
+werden, weil Audio-Pfade und Loeschlogik davon abhaengen.
 
 ### Optionen
 
@@ -232,8 +233,32 @@ wird oder in einem eigenen Dienst laeuft.
 
 ### Entscheidung
 
-Offen bis Phase 2. Vor Punkt 2 der Phase-2-DoD zu treffen, weil danach Audio-Pfade und
-Loeschlogik davon abhaengen. Fuer Phase 1 ohne Bedeutung, dort wird nicht transkribiert.
+Eigener Dienst `stt`, dieselbe Bauweise wie `llama` und `radicale`: eigenes Image aus
+`deploy/images/stt`, eigener Healthcheck, eigene Speichergrenze im Compose-Stack.
+
+Piper laeuft dagegen **im** Anwendungscontainer, nicht als eigener Dienst: das
+RAM-Budget in HANDOFF.md 3.1 fuehrt Piper zusammen mit FastAPI und APScheduler in einer
+Zeile, waehrend Whisper eine eigene Zeile bekommt. Das Budget selbst hat die Trennung
+schon vorweggenommen, ADR-0006 macht sie nur ausdruecklich.
+
+### Begruendung
+
+Whisper ist mit rund 1,5 GB die zweitgroesste Speicherzeile nach dem Sprachmodell. Ein
+Fehler in der Transkription (etwa ein kaputtes Audioformat, das trotz Normalisierung
+durchrutscht) darf nicht die Anwendung mitreissen, die auch Fragen beantwortet, den
+Zeitplaner und die SSE-Verbindungen der Ansagen haelt. Die zusaetzliche Klarheit einer
+festen Speichergrenze fuer genau diesen Dienst wiegt den HTTP-Sprung uebers interne
+Netz auf, der bei rootless Docker ohnehin lokal und schnell ist.
+
+### Folgen
+
+- `app/stt/klient.py` spricht den Dienst per HTTP an, analog zu `app/llm/client.py`.
+- Der Dienst nimmt nur bereits normalisiertes 16-kHz-Mono-WAV entgegen. Die
+  Format-Normalisierung (HANDOFF.md 12.3) bleibt im Anwendungscontainer, damit der
+  STT-Dienst nicht von Browser-Eigenheiten abhaengt und ffmpeg nur an einer Stelle
+  gebraucht wird.
+- RAM-Budget in HANDOFF.md 3.1 unveraendert: Whisper und Piper standen dort schon als
+  getrennte Zeilen, siehe HANDOFF.md 7,5-GB-Tabelle.
 
 ---
 
@@ -288,7 +313,9 @@ eine Lieferkette, die niemand geprueft hat.
   `master`
 - Die Python-Abhaengigkeiten der Anwendung werden aus `requirements.lock` mit
   `--require-hashes` installiert. Die Lock-Datei entsteht im Wartungsfenster auf der VM
-  und wird committet
+  und wird committet. Der STT-Dienst (ADR-0006) bekam in Phase 2 dieselbe Behandlung
+  mit einer eigenen `deploy/images/stt/requirements.lock`, unabhaengig von der des
+  Anwendungscontainers
 
 ### Folgen
 
@@ -296,8 +323,9 @@ eine Lieferkette, die niemand geprueft hat.
 - Die Versionen in `deploy/versionen.env` wurden ohne Netzzugang eingetragen und sind
   Vorgaben, keine geprueften Tatsachen. Vor dem ersten Bau ist jede Zeile zu pruefen.
   Das steht auch als Warnung in der Datei
-- Solange `requirements.lock` fehlt, baut das Anwendungsimage ungebunden und schreibt
-  eine Warnung. Das ist ein Uebergangszustand, kein Dauerzustand
+- Solange eine `requirements.lock` fehlt, baut das jeweilige Image ungebunden und
+  schreibt eine Warnung. Das ist ein Uebergangszustand, kein Dauerzustand, gilt fuer
+  den Anwendungscontainer und den STT-Dienst gleichermassen
 
 ---
 
@@ -366,3 +394,97 @@ kleinere Aufbau.
   sinnvoll, sobald der Kalender laeuft
 - Ein verlorenes Geraet bedeutet: neue CA oder eine Sperrliste. Fuer zwei Geraete ist
   neu ausstellen der einfachere Weg
+
+---
+
+## ADR-0011 – Zustellung unaufgeforderter Ansagen per SSE mit Nachhol-Mechanismus
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+Funktion 5 verlangt, dass Piper unaufgefordert spricht: Tagesplan morgens,
+Tageszusammenfassung abends, ausgeloest vom Zeitplaner, nicht von einer Nutzeraktion.
+Bedienung laeuft aber ueber den Browser, und HANDOFF.md legt nirgends fest, wie eine
+Ansage einen Nutzer erreicht, der gerade keine Seite offen hat. Diese Luecke war vor
+dem Bau von Phase 2 zu schliessen, weil sie bestimmt, welche Infrastruktur entsteht.
+
+### Entscheidung
+
+Der Nutzer hat entschieden: Ansagen werden nur zugestellt, solange ein Browser-Tab
+offen ist, per Server-Sent-Events auf `GET /v1/ansagen/strom`. Ist keine Verbindung
+offen, wenn der Zeitplaner eine Ansage erzeugt, liegt sie in der neuen Tabelle
+`ansage` bereit und wird beim naechsten Aufruf von `GET /v1/ansagen/unabgeholt`
+nachgeholt.
+
+Uebertragen wird ueber SSE nur die Kennung der Ansage, nicht Text und Audio direkt: der
+Browser holt beides per REST nach. Kein Autoplay der Audiodatei, Browser blockieren Ton
+ohne vorausgehende Nutzerinteraktion ohnehin; die UI zeigt einen Abspiel-Knopf.
+
+### Begruendung
+
+Die beiden Alternativen scheiden aus:
+
+- **Web-Push ueber die PWA** erreicht auch ein gesperrtes Telefon, laeuft aber
+  technisch immer ueber die Push-Server von Google, Mozilla oder Apple. Es gibt keinen
+  rein lokalen Weg dafuer, das stuende im Widerspruch zu Regel 1.
+- **Server hat Lautsprecher** wurde bei der Entscheidung verworfen; es ist keine
+  Audioausgabe an `punkt-core` bekannt. Sollte sich das aendern, ist das eine neue
+  Entscheidung, kein Widerruf dieser hier.
+
+SSE ohne zusaetzliche Infrastruktur (kein Redis, keine Nachrichtenwarteschlange, siehe
+HANDOFF.md Abschnitt 5) passt zum Rest des Aufbaus und haelt die Zusage aus Regel 1 und
+Regel 3 ein.
+
+### Folgen
+
+- Eine Ansage, die entsteht, waehrend kein Tab offen ist, wird nicht "nachgesprochen",
+  sobald die Seite wieder geoeffnet wird, sondern nur als Text- und Audiokarte
+  nachgereicht. Das ist eine bewusste Einschraenkung, keine Einschraenkung des
+  DoD-Punkts: es wird ueberhaupt gesprochen, sobald jemand die Seite oeffnet.
+- `app/ansagen/verteiler.py` haelt Abonnenten nur im Prozessspeicher, siehe ADR-0005:
+  es gibt ohnehin nur einen Anwendungsprozess.
+- Ein Herzschlag-Kommentar alle 20 Sekunden haelt die SSE-Verbindung durch Proxys und
+  Browser-Zeitgrenzen hindurch offen.
+- Kein Nachweis, dass eine Ansage tatsaechlich gehoert wurde, nur dass sie zugestellt
+  oder abgeholt wurde. Fuer diesen Aufbau ausreichend.
+
+---
+
+## ADR-0012 – Deterministische CalDAV-UID aus Titel und Beginn, nicht aus Listenposition
+
+Datum 2026-08-22. Status: angenommen.
+
+### Kontext
+
+HANDOFF.md 12.7 verlangt eine deterministische `caldav_uid`, damit eine erneute
+Auswertung derselben Aufnahme keinen zweiten Kalendereintrag erzeugt. Die naheliegende
+Ableitung waere `quelle_aeusserung_id` plus Position in der Terminliste der
+Modellantwort.
+
+### Entscheidung
+
+Die UID wird stattdessen aus `quelle_aeusserung_id`, dem normalisierten Titel und dem
+Beginn gehasht (SHA-256, gekuerzt), siehe `app.kalender.caldav.leite_uid_ab`.
+
+### Begruendung
+
+Ein Sprachmodell liefert bei zwei Anfragen mit demselben Diktat nicht notwendig
+dieselbe Reihenfolge der erkannten Termine. Eine indexbasierte UID waere in diesem Fall
+bei der zweiten Auswertung falsch einem anderen Termin zugeordnet und haette entweder
+einen Duplikat-Termin oder einen ueberschriebenen falschen Termin zur Folge, je nachdem
+wie Radicale reagiert. Titel und Beginn sind stabiler: solange das Modell denselben
+Termin inhaltlich gleich erkennt, bleibt die UID gleich, unabhaengig von der
+Position in der Liste.
+
+### Folgen
+
+- Erkennt das Modell bei einer erneuten Auswertung denselben Termin mit leicht
+  anderem Titel (etwa andere Gross-/Kleinschreibung ausserhalb der Normalisierung im
+  Hash), entsteht trotzdem ein zweiter Eintrag. Das ist eine bekannte Grenze, keine
+  Fehlfunktion: vollstaendige Textaehnlichkeit zu pruefen waere deutlich aufwendiger
+  und ist fuer den Erstaufbau nicht vorgesehen.
+- Zwei tatsaechlich verschiedene Termine mit identischem Titel und identischem Beginn
+  aus derselben Aeusserung wuerden dieselbe UID erhalten und einander ueberschreiben.
+  In der Praxis unwahrscheinlich (ein Diktat nennt denselben Termin nicht zweimal
+  identisch), aber nicht ausgeschlossen.

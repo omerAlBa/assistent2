@@ -1,13 +1,15 @@
 # Punkt – Handoff
 
-Version 3.1, CPU-first, Erstaufbau. Stand 2026-08-22.
+Version 3.2, CPU-first, Erstaufbau. Stand 2026-08-22.
 
 Diesen Text am Anfang einer neuen Claude-Code-Session einfuegen.
 
 **Status: kleiner Erstaufbau, CPU-only, keine Anschaffung noetig.**
 Ein Dienst im Homelab, Bedienung ueber den Browser. Nichts darueber hinaus.
 
-Aenderungen gegenueber v3.0 stehen in Abschnitt 13.
+Aenderungen v3.0 nach v3.1 stehen in Abschnitt 13, v3.1 nach v3.2 in Abschnitt 14.
+Phase 1 ist gebaut (Code steht, noch nicht auf der VM gelaufen). Phase 2 ist ebenfalls
+gebaut, siehe Abschnitt 9.
 
 ---
 
@@ -135,27 +137,36 @@ Swap in der VM anlegen, aber nur als Notbremse. Wenn Swap regelmaessig benutzt w
 
 Bewusste Grenze: Der Browser kann nur aufnehmen, solange die Seite im Vordergrund ist. Das ist akzeptiert und wird in der UI erklaert, nicht umgangen.
 
+Zweite bewusste Grenze, siehe ADR-0011: Tagesplan und Tageszusammenfassung erreichen
+nur einen Browser-Tab, der gerade offen ist (per Server-Sent-Events). War keiner offen,
+liegt die Ansage bereit und wird beim naechsten Aufruf nachgeholt, kommt aber nicht von
+selbst zu einem gesperrten Telefon. Kein Web-Push, weil das immer ueber die Push-Server
+von Google, Mozilla oder Apple liefe, siehe Regel 1.
+
 ---
 
 ## 5. Technologie-Stack
 
 | Zweck | Komponente | Lizenz |
 |---|---|---|
-| STT | faster-whisper large-v3-turbo, int8, CTranslate2 | MIT |
+| STT | faster-whisper large-v3-turbo, int8, CTranslate2, eigener Dienst | MIT |
 | STT-Fallback | faster-whisper medium int8 | MIT |
-| VAD | Silero VAD | MIT |
+| VAD | Silero VAD, in faster-whisper eingebaut | MIT |
 | LLM-Server | llama.cpp Server, OpenAI-kompatible API | MIT |
-| TTS | Piper, deutsche Stimme | MIT |
+| TTS | Piper, deutsche Stimme, laeuft im Anwendungsprozess | MIT |
 | DB | PostgreSQL 17 plus pgvector | PostgreSQL License |
 | CalDAV-Server | Radicale, lokal | GPL-3.0 |
 | Backend | Python 3.12, FastAPI | MIT |
 | Scheduler | APScheduler im Prozess, keine externe Queue | MIT |
-| Web-UI | HTMX plus Jinja2, kein SPA | BSD / Zero-Clause BSD |
-| Kalender-Client | CalDAV via caldav-Bibliothek | Apache 2.0 |
+| Web-UI | HTMX plus Jinja2, kein SPA, dazu eigenes JS fuer Aufnahme und SSE | BSD / Zero-Clause BSD |
+| Kalender-Schreiben | icalendar zum Bauen des VEVENT, httpx-PUT nach Radicale | Apache 2.0 |
+| Ansagen-Zustellung | Server-Sent-Events, kein externer Dienst, siehe ADR-0011 | – |
 | Container | Docker rootless, Docker Compose | Apache 2.0 |
 | TLS | Uvicorn direkt mit mTLS | BSD |
 
-Kein Redis, kein arq, kein Reverse Proxy in diesem Aufbau. Bewusst weggelassen.
+Kein Redis, kein arq, kein Reverse Proxy, keine separate CalDAV-Bibliothek, kein
+Web-Push in diesem Aufbau. Bewusst weggelassen, siehe ADR-0011 fuer die
+Push-Entscheidung.
 
 ### 5.1 Modellwahl – in Phase 1 entscheiden, nicht vorher
 
@@ -210,25 +221,31 @@ app/
   config.py
   protokollierung.py              Inhaltssperre fuer Regel 9
   db/models.py, db/sitzung.py, db/migrations/
+  audio/verarbeitung.py           Temporaere Ablage, garantierte Loeschung, Regel 4
+  stt/klient.py                   Klient zum STT-Dienst, siehe ADR-0006
+  tts/piper.py                    Sprachausgabe, laeuft im Anwendungsprozess
+  extraktion/parser.py            LLM-JSON in Aufgaben, Termine, Notizen
   llm/client.py, llm/prompts.py
-  kalender/caldav.py              Phase 1: nur Erreichbarkeit
-  scheduler/jobs.py               Einprozess-Sperre ueber die Datenbank
-  api/frage.py, api/system.py, api/oberflaeche.py, api/abhaengigkeiten.py
-  ui/templates/, ui/static/
-  stt/, tts/, extraktion/         leer, Phase 2
+  kalender/caldav.py              Erreichbarkeit und Schreiben, deterministische UID
+  ansagen/verteiler.py            SSE-Verteiler, siehe ADR-0011
+  scheduler/jobs.py               Einprozess-Sperre, Tagesplan, Tageszusammenfassung
+  api/frage.py, api/system.py, api/oberflaeche.py, api/abhaengigkeiten.py,
+  api/aufnahme.py, api/ansagen.py
+  ui/templates/, ui/static/       recorder.js, manifest.json, service-worker.js
 tests/
   test_config.py, test_prompts.py, test_protokollierung.py,
-  test_llm_client.py, test_frage_api.py
+  test_llm_client.py, test_frage_api.py, test_audio_verarbeitung.py,
+  test_extraktion.py, test_caldav.py, test_scheduler_texte.py
   modellvergleich/                Testset und Messskript fuer ADR-0003
 deploy/
   compose.yml
   versionen.env                   zentrale Versionsfestlegung, siehe ADR-0008
   systemd/punkt-stack.service
   env/punkt.env.beispiel
-  images/app|llama|radicale/      eigene Images
+  images/app|llama|radicale|stt/  eigene Images, stt siehe ADR-0006
   radicale/config
   tls/erzeuge-zertifikate.sh
-  models/download.sh, models/HASHES
+  models/download.sh, models/HASHES, models/whisper/README.md, models/piper/README.md
   smoke.sh                        Rauchtest, DoD Punkt 12
   ansible/                        Rolle punkt-core, nftables- und WireGuard-Vorlagen
 ```
@@ -241,6 +258,7 @@ Abweichungen gegenueber v3.0 und dem urspruenglichen Plan:
   Regelsatz wuerden auseinanderlaufen
 - `app/protokollierung.py`, `app/start.py` und `app/healthcheck.py` waren im Plan nicht
   vorgesehen. Begruendung jeweils im Modulkopf
+- `app/ansagen/` war im urspruenglichen Plan nicht vorgesehen, siehe ADR-0011
 
 ---
 
@@ -256,9 +274,14 @@ termin        id, titel, beginn, ende, caldav_uid, sync_status,
 notiz         id, text, embedding, aufgabe_id, aktualisiert_am
 korrektur     id, typ, original, korrigiert, kontext_json, erstellt_am
 einstellung   schluessel, wert
+ansage        id, art, text, audio, erstellt_am, abgeholt_am
 ```
 
 `korrektur` ist die spaetere Lerngrundlage. Nichts still verwerfen.
+
+`ansage` kam mit Phase 2 dazu, siehe ADR-0011: Zeile pro Tagesplan- oder
+Tageszusammenfassung-Ansage, `abgeholt_am` steuert das Nachholen bei fehlender
+SSE-Verbindung. Bestaetigungen nach einem Diktat laufen nicht ueber diese Tabelle.
 
 ---
 
@@ -287,16 +310,43 @@ einstellung   schluessel, wert
 
 ## 9. Phase 2 – Definition of Done
 
-1. Audioaufnahme im Browser ueber MediaRecorder, Push-to-talk und Sitzungsmodus
-2. Upload an `POST /v1/aufnahme`, serverseitige Transkription
+Zwei Vorentscheidungen waren vor dem Bau noetig und sind getroffen: ADR-0006 (STT als
+eigener Dienst, Piper im Anwendungsprozess) und ADR-0011 (Ansagen per SSE, siehe
+Abschnitt 4). Der Code fuer alle neun Punkte steht; nicht auf der VM gelaufen und nicht
+gegen einen echten Browser, ein echtes Mikrofon oder einen echten Radicale-Server
+geprueft, siehe Abschnitt 9.1.
+
+1. Audioaufnahme im Browser ueber MediaRecorder, Push-to-talk und Sitzungsmodus.
+   `app/ui/static/recorder.js`, Grenze 25 MB pro Aufnahme
+2. Upload an `POST /v1/aufnahme`, serverseitige Transkription ueber den STT-Dienst,
+   Format-Normalisierung per ffmpeg im Anwendungscontainer, siehe `app/api/aufnahme.py`
 3. Roh-Audio nach Transkription geloescht, Test dafuer vorhanden
-4. Extraktion von Aufgaben, Terminen und Notizen aus dem Transkript
-5. Termine per CalDAV nach Radicale geschrieben, `caldav_uid` gespeichert, Konflikt- und
-   Fehlerbehandlung
-6. Piper spricht: Bestaetigung nach Diktat, Tagesplan, Tageszusammenfassung
-7. Ruhezeiten konfigurierbar, ausserhalb keine Ansage
-8. UI zeigt Verarbeitungsdauer sichtbar an
-9. PWA-Manifest, vom Telefon ueber WireGuard nutzbar
+   (`tests/test_audio_verarbeitung.py`), Loeschung gilt auch bei einer Ausnahme
+4. Extraktion von Aufgaben, Terminen und Notizen aus dem Transkript,
+   `app/extraktion/parser.py`, einzelne fehlerhafte Eintraege werden uebersprungen statt
+   die ganze Extraktion zu verwerfen
+5. Termine per CalDAV nach Radicale geschrieben, `caldav_uid` deterministisch aus
+   Aeusserung, Titel und Beginn gehasht (ADR-0012), Konflikt- und Fehlerbehandlung ueber
+   `sync_status`
+6. Piper spricht: Bestaetigung nach Diktat (Teil der Antwort auf `POST /v1/aufnahme`),
+   Tagesplan und Tageszusammenfassung ueber den Zeitplaner und die `ansage`-Tabelle
+7. Ruhezeiten konfigurierbar, ausserhalb keine Ansage, `Einstellungen.sollte_sprechen`
+   an einer Stelle gebuendelt und in Aufnahme- und Zeitplaner-Pfad gleich benutzt
+8. UI zeigt Verarbeitungsdauer sichtbar an, sowohl serverseitig gemessen
+   (`gesamtdauer_ms`) als auch clientseitig im Statustext
+9. PWA-Manifest, Service Worker nur fuer Installierbarkeit ohne Zwischenspeicherung,
+   vom Telefon ueber WireGuard nutzbar
+
+### 9.1 Was fuer die Phase-2-DoD noch fehlt
+
+- Whisper-Modell muss im Wartungsfenster nach `deploy/models/whisper/README.md`
+  umgewandelt werden, Ablauf ungeprueft ohne Netzzugang geschrieben
+- Piper-Stimme muss geladen werden, `deploy/models/piper/README.md`, ebenfalls
+  ungeprueft
+- `piper-tts`-API in `app/tts/piper.py` ist gegen die Dokumentation geschrieben, nicht
+  gegen eine installierte Version geprueft
+- Kein Ende-zu-Ende-Test mit echtem Mikrofon, echtem Browser, echtem Radicale
+- `requirements.lock` fehlt weiterhin, siehe Abschnitt 11
 
 ---
 
@@ -354,6 +404,14 @@ Neu in v3.1, alle durch den Wechsel auf Docker verursacht:
 18. **Rootless Docker braucht `loginctl enable-linger`.** Sonst stirbt der Stack beim Abmelden und startet nach einem Reboot nicht.
 19. **Modell-Volumes read-only einbinden.** Zusaetzlich `cap_drop: ALL`, `no-new-privileges`, und wo moeglich `read_only: true` mit `tmpfs` fuer Schreibpfade.
 
+Neu in v3.2, durch Phase 2 verursacht:
+
+20. **Browser blockieren Audio-Autoplay ohne vorausgehende Nutzerinteraktion.** Weder Bestaetigung noch Tagesplan noch Tageszusammenfassung duerfen sich auf automatisches Abspielen verlassen. Die UI zeigt einen Abspiel-Knopf statt `autoplay` zu setzen.
+21. **SSE-Verbindungen brauchen einen Herzschlag.** Ohne periodische Kommentarzeile trennen Proxys und manche Browser eine lange offene Verbindung, in der lange nichts passiert (Tagesplan und Tageszusammenfassung sind seltene Ereignisse).
+22. **`DOCKER-USER` betrifft auch hier nichts, aber der interne Netzverkehr zwischen App und STT-Dienst darf nicht mit dem Egress verwechselt werden.** Der Stack-interne Weg app→stt bleibt im internen Compose-Netz und ist von der Egress-Sperre in `docs/netzwerk.md` nicht betroffen; er soll es auch nicht sein.
+23. **Eine indexbasierte CalDAV-UID ist nicht deterministisch genug.** Ein Sprachmodell liefert Termine nicht zwingend in derselben Reihenfolge. UID aus Titel und Beginn hashen, nicht aus der Position in der Liste, siehe ADR-0012.
+24. **`ffmpeg` gehoert in den Anwendungscontainer, nicht in den STT-Dienst.** Die Normalisierung ist bewusst an einer Stelle, damit der Transkriptionsdienst nicht von Browser-Codec-Eigenheiten abhaengt.
+
 ---
 
 ## 13. Aenderungen v3.0 nach v3.1
@@ -372,4 +430,19 @@ Neu in v3.1, alle durch den Wechsel auf Docker verursacht:
 
 ---
 
-*Handoff v3.1 – CPU-first, Erstaufbau, rootless Docker*
+## 14. Aenderungen v3.1 nach v3.2
+
+Phase 2 gebaut. Zwei Vorentscheidungen waren dafuer noetig, siehe Abschnitt 9:
+
+| Was | v3.1 | v3.2 | Grund |
+|---|---|---|---|
+| ADR-0006, Ort von Whisper | offen | eigener Dienst `stt`, Piper im Anwendungsprozess | Konsistenz mit llama/radicale, RAM-Budget hatte die Trennung schon vorweggenommen |
+| Zustellung unaufgeforderter Ansagen | nicht festgelegt | SSE mit Nachhol-Mechanismus, ADR-0011 | Handoff liess offen, wie eine proaktive Ansage einen Nutzer ohne offene Seite erreicht |
+| CalDAV-UID-Ableitung | "aus der Quell-Aeusserung", Verfahren offen | Hash aus Aeusserung, Titel, Beginn, nicht aus Listenposition, ADR-0012 | Reihenfolge der vom Modell gelieferten Termine ist nicht garantiert stabil |
+| Datenmodell | 7 Tabellen | 8 Tabellen, `ansage` dazu | Folge von ADR-0011 |
+| Kalender-Client | offene Bibliothekswahl | icalendar plus httpx, kein CalDAV-Paket | leichter, ein PUT genuegt fuer den Anwendungsfall |
+| Fehlerquellen | 19 | 24 | fuenf phase-2-spezifische Fallstricke |
+
+---
+
+*Handoff v3.2 – CPU-first, Erstaufbau, rootless Docker, Phase 1 und 2 gebaut*

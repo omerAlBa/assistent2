@@ -7,8 +7,9 @@ Telefon.
 
 Laeuft vollstaendig auf CPU, ohne GPU, ohne externe API. Ein Nutzer, ein Dienst.
 
-Stand: Erstaufbau, Phase 1 begonnen. Verbindliche Beschreibung von Umfang, Regeln und
-Zielzustand steht in [HANDOFF.md](HANDOFF.md).
+Stand: Erstaufbau, Phase 1 und Phase 2 gebaut, noch nicht auf der VM in Betrieb.
+Verbindliche Beschreibung von Umfang, Regeln und Zielzustand steht in
+[HANDOFF.md](HANDOFF.md).
 
 ## Grundsaetze
 
@@ -34,16 +35,17 @@ zu verstecken.
 
 | Zweck | Komponente |
 |---|---|
-| Transkription | faster-whisper large-v3-turbo, int8 |
+| Transkription | faster-whisper large-v3-turbo, int8, eigener Dienst (ADR-0006) |
 | Sprachmodell | llama.cpp Server, ein Modell von 3B bis 4B, Q4 |
-| Sprachausgabe | Piper, deutsche Stimme |
+| Sprachausgabe | Piper, deutsche Stimme, laeuft im Anwendungsprozess |
+| Ansagen-Zustellung | Server-Sent-Events mit Nachhol-Mechanismus (ADR-0011) |
 | Datenbank | PostgreSQL 17 mit pgvector |
-| Kalender | Radicale lokal, Zugriff per CalDAV |
+| Kalender | Radicale lokal, Schreiben per icalendar und httpx |
 | Backend | Python 3.12, FastAPI, APScheduler |
-| Web-UI | HTMX und Jinja2, kein SPA |
+| Web-UI | HTMX und Jinja2, kein SPA, PWA-Manifest |
 | Betrieb | rootless Docker, ein Compose-Stack |
 
-Kein Redis, keine externe Queue, kein Reverse Proxy. Bewusst weggelassen.
+Kein Redis, keine externe Queue, kein Reverse Proxy, kein Web-Push. Bewusst weggelassen.
 
 ## Verzeichnisse
 
@@ -79,15 +81,17 @@ Grob:
 
 1. `ansible-playbook playbook.yml`, bricht bei noch leerer `punkt.env` ab
 2. `/etc/punkt/punkt.env` ausfuellen, Radicale-Nutzerdatei anlegen
-3. Wartungsfenster oeffnen, Images bauen, Modell mit `deploy/models/download.sh` laden
+3. Wartungsfenster oeffnen, Images bauen, Modelle laden: Sprachmodell mit
+   `deploy/models/download.sh`, Whisper nach `deploy/models/whisper/README.md`,
+   Piper-Stimme nach `deploy/models/piper/README.md`
 4. Erneut ausrollen, der Stack startet
 5. `deploy/smoke.sh` prueft die Phase-1-Punkte 1 bis 11
 
 ## Stand
 
-Phase 1 ist gebaut, aber nicht in Betrieb genommen: der Code steht, auf der VM gelaufen
-ist davon noch nichts. Bevor die Definition of Done aus HANDOFF.md Abschnitt 8 abgehakt
-werden kann, fehlt:
+Phase 1 und Phase 2 sind gebaut, aber nicht in Betrieb genommen: der Code steht, auf
+der VM gelaufen ist davon noch nichts. Bevor die Definition of Done aus HANDOFF.md
+Abschnitt 8 und 9 abgehakt werden kann, fehlt:
 
 - die mit `AUSFUELLEN` markierten Netzangaben in `docs/netzwerk.md` und in der
   Ansible-Rolle
@@ -96,6 +100,16 @@ werden kann, fehlt:
 - Pruefung der Versionen in `deploy/versionen.env`, sie wurden ohne Netzzugang eingetragen
 - `requirements.lock` im Wartungsfenster erzeugen
 - `htmx.min.js` laden, siehe `app/ui/static/HERKUNFT.md`
+- Whisper-Modell umwandeln und Piper-Stimme laden, beide Ablaeufe ungeprueft ohne
+  Netzzugang geschrieben, siehe `deploy/models/whisper/README.md` und
+  `deploy/models/piper/README.md`
+- `piper-tts`-API in `app/tts/piper.py` gegen die tatsaechlich installierte Version
+  pruefen
 - Modellvergleich nach `tests/modellvergleich/README.md`, danach ADR-0003 entscheiden
+- Ende-zu-Ende-Test mit echtem Mikrofon, echtem Browser, echtem Radicale-Server
 
-Offene Entscheidungen: ADR-0003 Modellwahl, ADR-0006 Ort der Transkription.
+Die Testsuite (`pytest`) selbst konnte in dieser Sitzung nicht ausgefuehrt werden,
+mangels Netzzugang zur Installation der Abhaengigkeiten. Vor dem ersten produktiven
+Einsatz ausfuehren.
+
+Offene Entscheidungen: ADR-0003 Modellwahl.
