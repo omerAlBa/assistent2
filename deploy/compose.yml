@@ -1,0 +1,206 @@
+# Compose-Stack fuer punkt, Phase 1. Rootless Docker, siehe ADR-0001.
+#
+# Aufruf nie direkt, sondern ueber die systemd-User-Unit punkt-stack.service. Grund:
+# Variablen aus env_file stehen fuer die Interpolation in dieser Datei NICHT zur
+# Verfuegung. Alles, was hier als ${...} auftaucht, muss per --env-file uebergeben
+# werden. Die Unit uebergibt deploy/versionen.env und /etc/punkt/punkt.env.
+#
+# Von aussen erreichbar ist ausschliesslich app, gebunden an die WireGuard-Adresse.
+# postgres, llama und radicale veroeffentlichen keinen Port.
+
+name: punkt
+
+x-standard: &standard
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    # Ohne Rotation laeuft die kleine VM-Platte voll, siehe HANDOFF.md 12.17.
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+
+  postgres:
+    <<: *standard
+    image: ${IMAGE_POSTGRES}
+    env_file:
+      - /etc/punkt/punkt.env
+    environment:
+      TZ: ${ZEITZONE}
+      # Initdb nur beim ersten Start, danach wirkungslos
+      POSTGRES_INITDB_ARGS: "--data-checksums --locale=de_DE.UTF-8 --encoding=UTF8"
+    command:
+      - postgres
+      # Werte nach HANDOFF.md 3.1. Die Vorgaben von PostgreSQL sind fuer diese VM
+      # zu grosszuegig.
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - max_connections=20
+      - -c
+      - wal_compression=on
+      - -c
+      - log_min_duration_statement=2000
+      # Keine Anweisungstexte ins Log, siehe Regel 9. log_statement bleibt aus.
+      - -c
+      - log_statement=none
+    volumes:
+      - punkt-postgres:/var/lib/postgresql/data
+    cap_drop:
+      - ALL
+    cap_add:
+      # Das offizielle Image startet als root, richtet das Datenverzeichnis ein und
+      # wechselt dann auf den postgres-Nutzer. Ohne diese fuenf scheitert der Start.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - intern
+
+  llama:
+    <<: *standard
+    build:
+      context: images/llama
+      args:
+        LLAMA_CPP_REF: ${LLAMA_CPP_REF}
+        IMAGE_DEBIAN: ${IMAGE_DEBIAN}
+    image: punkt/llama-server:${LLAMA_CPP_REF}
+    command:
+      - --model
+      - /modelle/${LLAMA_MODELL}
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8080"
+      # Nicht auf 32 setzen, siehe HANDOFF.md 12.11. Bei 10 vCPU sind 8 bis 10 sinnvoll.
+      - --threads
+      - ${LLAMA_THREADS}
+      - --ctx-size
+      - ${LLAMA_CTX}
+      # Ein Nutzer, keine Parallellast
+      - --parallel
+      - "1"
+      # Kein Modell-Download zur Laufzeit, Regel 1 und Regel 3
+      - --no-webui
+    volumes:
+      - ${PUNKT_MODELLE}:/modelle:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      # Das Modell wird beim Start von der Platte gelesen, das dauert auf CPU.
+      start_period: 180s
+    networks:
+      - intern
+
+  radicale:
+    <<: *standard
+    build:
+      context: images/radicale
+      args:
+        RADICALE_VERSION: ${RADICALE_VERSION}
+        IMAGE_PYTHON: ${IMAGE_PYTHON}
+    image: punkt/radicale:${RADICALE_VERSION}
+    environment:
+      TZ: ${ZEITZONE}
+    volumes:
+      - punkt-radicale:/daten/collections
+      - ./radicale/config:/etc/radicale/config:ro
+      # Wird auf der VM erzeugt, nicht im Repo. Siehe deploy/radicale/README.md.
+      - /etc/punkt/radicale-nutzer:/etc/radicale/nutzer:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python3", "/pruefung.py"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 20s
+    networks:
+      - intern
+
+  app:
+    <<: *standard
+    build:
+      context: ..
+      dockerfile: deploy/images/app/Dockerfile
+      args:
+        IMAGE_PYTHON: ${IMAGE_PYTHON}
+    image: punkt/app:phase1
+    env_file:
+      - /etc/punkt/punkt.env
+    environment:
+      TZ: ${ZEITZONE}
+    ports:
+      # Immer mit Adresse binden, niemals nur mit Portnummer, siehe HANDOFF.md 12.15.
+      # 8443 statt 443, weil rootless Docker keine Ports unter 1024 veroeffentlicht.
+      - "${PUNKT_BIND_ADRESSE}:${PUNKT_PORT}:8443"
+    volumes:
+      - /etc/punkt/tls:/tls:ro
+    read_only: true
+    tmpfs:
+      # Arbeitsverzeichnis fuer Phase 2. Roh-Audio landet ausschliesslich hier und ist
+      # nach einem Neustart weg, siehe Regel 4. Groesse in Phase 2 pruefen, tmpfs
+      # zaehlt gegen mem_limit.
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    depends_on:
+      # depends_on allein wartet nicht auf Betriebsbereitschaft, siehe HANDOFF.md 12.16.
+      postgres:
+        condition: service_healthy
+      llama:
+        condition: service_healthy
+      radicale:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.healthcheck"]
+      interval: 20s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    networks:
+      - intern
+      - vorne
+
+networks:
+  intern:
+    # Kein Weg nach draussen. Zweite Verteidigungslinie hinter nftables, siehe ADR-0004.
+    internal: true
+  vorne:
+    # Nur damit die veroeffentlichte Portweiterleitung auf app funktioniert. Ein
+    # internes Netz vertraegt sich nicht zuverlaessig mit Port-Publishing.
+
+volumes:
+  punkt-postgres:
+  punkt-radicale:

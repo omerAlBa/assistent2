@@ -1,0 +1,34 @@
+# Radicale-Konfiguration, siehe ADR-0002.
+#
+# Kein TLS und keine Portveroeffentlichung: Radicale ist ausschliesslich im internen
+# Compose-Netz erreichbar und spricht nur mit app. Das interne Netz hat keinen Weg nach
+# draussen, siehe compose.yml.
+
+[server]
+hosts = 0.0.0.0:5232
+max_connections = 8
+max_content_length = 10000000
+timeout = 30
+
+[auth]
+type = htpasswd
+htpasswd_filename = /etc/radicale/nutzer
+htpasswd_encryption = bcrypt
+# Bremst Rateversuche aus. Ein Nutzer, kein Grund fuer schnelle Fehlversuche.
+delay = 2
+
+[rights]
+type = owner_only
+
+[storage]
+filesystem_folder = /daten/collections
+# Beim Start pruefen, ob die Ablage konsistent ist
+filesystem_cache_folder =
+
+[logging]
+# Keine Anfrageinhalte protokollieren, siehe Regel 9.
+level = info
+mask_passwords = True
+
+[web]
+type = none

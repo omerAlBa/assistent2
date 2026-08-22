@@ -1,0 +1,36 @@
+# systemd-User-Unit, laeuft im Slice des Dienstnutzers, nicht als root.
+#
+# Ablage: ~/.config/systemd/user/punkt-stack.service
+# Aktivieren:
+#   loginctl enable-linger <dienstnutzer>
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now punkt-stack.service
+#
+# Ohne enable-linger stirbt der Stack beim Abmelden und startet nach einem Reboot
+# nicht, siehe HANDOFF.md 12.18.
+
+[Unit]
+Description=punkt Compose-Stack
+Documentation=file:///opt/punkt/HANDOFF.md
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/punkt/deploy
+
+# Beide env-Dateien sind noetig: versionen.env liefert die Bild- und Bauvorgaben,
+# punkt.env die Betriebswerte. Variablen aus dem env_file eines Dienstes stehen fuer
+# die Interpolation in compose.yml nicht zur Verfuegung, deshalb hier.
+ExecStart=/usr/bin/docker compose --env-file /opt/punkt/deploy/versionen.env --env-file /etc/punkt/punkt.env -f compose.yml up -d --wait
+ExecStop=/usr/bin/docker compose --env-file /opt/punkt/deploy/versionen.env --env-file /etc/punkt/punkt.env -f compose.yml down
+ExecReload=/usr/bin/docker compose --env-file /opt/punkt/deploy/versionen.env --env-file /etc/punkt/punkt.env -f compose.yml up -d --wait
+
+# Das Sprachmodell wird beim Start von der Platte gelesen. Auf dieser Hardware dauert
+# das je nach Modellgroesse deutlich laenger als die systemd-Vorgabe erlaubt.
+TimeoutStartSec=900
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

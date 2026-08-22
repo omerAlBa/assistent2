@@ -1,0 +1,30 @@
+# Abhaengigkeiten Phase 1.
+#
+# Hier stehen Bereiche, keine exakten Versionen. Die exakten Versionen samt Hashes
+# entstehen im Wartungsfenster auf der VM und werden als requirements.lock committet:
+#
+#   pip install pip-tools
+#   pip-compile --generate-hashes --output-file requirements.lock requirements.txt
+#
+# Ab dann installiert der Bau ausschliesslich aus requirements.lock, siehe
+# deploy/images/app/Dockerfile. Ohne Lock ist die Lieferkette nicht festgelegt.
+#
+# Fuer Phase 2 kommen faster-whisper, silero-vad, piper-tts, caldav, icalendar und
+# python-multipart dazu. Jetzt noch nicht, das kostet nur Speicher und Bauzeit.
+
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+jinja2>=3.1,<4.0
+# Formularauswertung der Oberflaeche. FastAPI braucht das fuer Form-Felder.
+python-multipart>=0.0.9,<1.0
+
+sqlalchemy>=2.0,<3.0
+psycopg[binary]>=3.2,<4.0
+alembic>=1.13,<2.0
+pgvector>=0.3,<1.0
+
+pydantic>=2.8,<3.0
+pydantic-settings>=2.4,<3.0
+
+httpx>=0.27,<1.0
+apscheduler>=3.10,<4.0

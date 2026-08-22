@@ -1,0 +1,11 @@
+# Erwartete SHA-256-Summen aller lokal verwendeten Modelle.
+#
+# Diese Datei ist sicherheitsrelevant, nicht Buchhaltung: Modelle werden in einem
+# geoeffneten Wartungsfenster geladen, siehe docs/netzwerk.md Abschnitt 4 und ADR-0004.
+# Bei Abweichung wird die Datei geloescht und nicht verwendet.
+#
+# Format, eine Zeile pro Datei:
+#   <sha256>  <dateiname>  # Quelle, Datum der Aufnahme
+#
+# Noch keine Eintraege. Wird mit dem ersten Wartungsfenster gefuellt, zusammen mit
+# deploy/models/download.sh in Phase 1.
