@@ -16,12 +16,21 @@ deploy/ansible/inventory.ini
 deploy/ansible/group_vars/
 
 # Modellgewichte. Werden per deploy/models/download.sh geladen und gegen HASHES geprueft.
+# Die Verzeichnisse selbst und ihre README duerfen bleiben, nur die Gewichte darin
+# nicht: eine ignorierte Datei in einem ignorierten Verzeichnis laesst sich durch eine
+# Ausnahmeregel fuer die Datei allein nicht zurueckholen, das Verzeichnis muss zuerst
+# ausgenommen werden.
 deploy/models/*
 !deploy/models/download.sh
 !deploy/models/HASHES
+!deploy/models/whisper/
+!deploy/models/whisper/README.md
+!deploy/models/piper/
+!deploy/models/piper/README.md
 *.gguf
 *.bin
 *.onnx
+*.onnx.json
 
 # Audio. Roh-Audio wird nicht persistiert, siehe HANDOFF.md Regel 4.
 # Der Eintrag ist eine Notbremse, kein Ersatz fuer die Loeschlogik.
