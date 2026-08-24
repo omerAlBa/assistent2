@@ -20,7 +20,7 @@ def main() -> None:
     konfiguration = einstellungen()
     uvicorn.run(
         anwendung,
-        host="0.0.0.0",  # noqa: S104 - im Container, veroeffentlicht wird nur die WireGuard-Adresse
+        host="0.0.0.0",  # noqa: S104 - im Container, veroeffentlicht wird nur PUNKT_BIND_ADRESSE
         port=CONTAINER_PORT,
         ssl_certfile=str(konfiguration.punkt_tls_zertifikat),
         ssl_keyfile=str(konfiguration.punkt_tls_schluessel),

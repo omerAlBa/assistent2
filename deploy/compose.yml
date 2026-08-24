@@ -5,7 +5,7 @@
 # Verfuegung. Alles, was hier als ${...} auftaucht, muss per --env-file uebergeben
 # werden. Die Unit uebergibt deploy/versionen.env und /etc/punkt/punkt.env.
 #
-# Von aussen erreichbar ist ausschliesslich app, gebunden an die WireGuard-Adresse.
+# Von aussen erreichbar ist ausschliesslich app, gebunden an PUNKT_BIND_ADRESSE.
 # postgres, llama, radicale und stt veroeffentlichen keinen Port.
 #
 # stt ist ein eigener Dienst fuer die Transkription statt Whisper im Anwendungscontainer,

@@ -56,7 +56,7 @@ Container nicht direkt root auf `punkt-core` bedeutet.
   Schreibarbeit und fuenf Stellen, an denen dieselbe Netz- und Volume-Definition
   auseinanderlaufen kann.
 - **Rootful Docker.** Einfacher einzurichten, aber schwaechere Isolation. In einer VM,
-  die per WireGuard vom Telefon erreichbar ist, nicht angemessen.
+  die vom Telefon aus erreichbar sein soll, nicht angemessen.
 
 ---
 
@@ -87,8 +87,8 @@ knappe RAM-Budget.
 - Phase-1-DoD bekommt einen eigenen Punkt fuer Radicale.
 - Der Zugang zum Kalender vom Telefon aus ist in diesem Aufbau **nicht** vorgesehen,
   weil Radicale keinen Port veroeffentlicht. Wenn das spaeter gewuenscht ist, braucht es
-  eine eigene Entscheidung ueber Portfreigabe an das WireGuard-Interface und ueber TLS
-  fuer Radicale.
+  eine eigene Entscheidung ueber Portfreigabe an das dann verwendete Interface und ueber
+  TLS fuer Radicale.
 - Radicale-Zugangsdaten liegen in `/etc/punkt/punkt.env`, nicht im Repo.
 - Backup des Radicale-Volumes ist noch nicht geregelt. Offener Punkt, gehoert nicht in
   Phase 1, muss aber vor produktiver Nutzung entschieden werden.
@@ -139,7 +139,10 @@ ausweist, ist das eine bewusste Abwaegung, die hier zu dokumentieren ist.
 
 ## ADR-0004 – Egress-Filterung bei rootless Docker
 
-Datum 2026-08-22. Status: angenommen.
+Datum 2026-08-22. Status: Umsetzung entfernt, Anforderung bleibt offen, siehe ADR-0014
+(2026-08-24). Der Rest dieses Eintrags beschreibt den seinerzeit entworfenen, inzwischen
+entfernten Regelsatz und bleibt als Referenz stehen, falls Egress-Filterung spaeter
+erneut aufgebaut wird.
 
 ### Kontext
 
@@ -367,9 +370,10 @@ Datum 2026-08-22. Status: angenommen.
 ### Kontext
 
 Der Stack hat keinen Reverse Proxy, Uvicorn spricht TLS direkt. Es braucht eine
-Zugangskontrolle, auch wenn der Dienst nur im WireGuard-Tunnel erreichbar ist: der
-Tunnel schuetzt den Transportweg, nicht vor einem fremden Geraet mit gueltigem
-Tunnelzugang.
+Zugangskontrolle, auch wenn der Dienst nur ueber einen Tunnel erreichbar sein sollte:
+ein Tunnel schuetzt den Transportweg, nicht vor einem fremden Geraet mit gueltigem
+Tunnelzugang. Seit ADR-0014 gibt es ohnehin keinen Tunnel mehr im Repo, die
+Client-Zertifikatspflicht bleibt deshalb die einzige Zugangskontrolle.
 
 ### Entscheidung
 
@@ -493,7 +497,9 @@ Position in der Liste.
 
 ## ADR-0013 – Ein Installationsskript, das die Ansible-Rolle lokal ausfuehrt
 
-Datum 2026-08-22. Status: angenommen.
+Datum 2026-08-22. Status: durch ADR-0014 aufgehoben (2026-08-24). `deploy/bootstrap.sh`
+und die Ansible-Rolle sind aus dem Repo entfernt, siehe ADR-0014. Der Rest dieses
+Eintrags bleibt als Begruendung fuer die damalige Entscheidung stehen.
 
 ### Kontext
 
@@ -536,3 +542,66 @@ lokal aufruft statt sie zu duplizieren, gibt dem Nutzer die gewuenschte Bedienun
 - Der Whisper-Umwandlungspfad in `deploy/lade-modelle.sh` ist eine direkte Umsetzung
   der ohnehin schon als ungeprueft gekennzeichneten Schritte aus
   `deploy/models/whisper/README.md`, nicht zusaetzlich verifiziert.
+
+---
+
+## ADR-0014 – Kein Ansible mehr, kein WireGuard, kein nftables
+
+Datum 2026-08-24. Status: angenommen.
+
+### Kontext
+
+Der Nutzer wollte ausdruecklich ein reines Shell-Skript ohne Ansible ("kein Ansible,
+nichts") und ohne WireGuard fuer die Installation von `punkt-core`. Das widerspricht der
+Begruendung aus ADR-0013, die eine zweite, in Bash nachgebaute Fassung der
+nftables- und WireGuard-Konfiguration bewusst vermeiden wollte, um ein Auseinanderlaufen
+zweier Ablagen fuer denselben Regelsatz zu verhindern.
+
+Nach Ruecksprache: die Rolle soll nicht in Bash nachgebaut werden, sondern ersatzlos
+entfallen. Der Nutzer hat bestaetigt, dass die Ansible-Rolle inklusive der WireGuard- und
+nftables-Vorlagen komplett aus dem Repo entfernt wird, nicht nur ungenutzt liegen bleibt.
+
+### Entscheidung
+
+- `deploy/ansible/` ist geloescht, ebenso `deploy/bootstrap.sh` und
+  `deploy/README-bootstrap.md`.
+- `deploy/setup.sh` ersetzt beide: ein einzelnes, idempotentes Bash-Skript, das als root
+  direkt auf der VM laeuft. Es deckt Grundsystem, Dienstnutzer, rootless Docker
+  (ADR-0001) und das Ausbringen des punkt-Stacks ab – dieselben Schritte, die zuvor die
+  Ansible-Rolle in `10-grundsystem.yml`, `20-nutzer.yml`, `30-docker-rootless.yml` und
+  `60-punkt.yml` erledigt hat, jetzt direkt in Bash.
+- Netzisolierung (Egress-Firewall, WireGuard) ist **keine** Aufgabe von `deploy/setup.sh`
+  und wird nicht in Bash nachgebaut. Die vormaligen Aufgaben `40-wireguard.yml` und
+  `50-nftables.yml` sowie die Jinja-Vorlagen `wg0.conf.j2` und `punkt.nft.j2` haben
+  keinen Ersatz.
+- `deploy/tls/erzeuge-zertifikate.sh` braucht weiterhin eine Adresse fuer das
+  Serverzertifikat; die Variable heisst jetzt `BIND_ADRESSE` statt `WG_ADRESSE`, ohne
+  WireGuard-Bezug. `deploy/lade-modelle.sh` ruft keinen Ansible-Lauf mehr auf, um ein
+  Wartungsfenster zu oeffnen und zu schliessen, weil es keine Firewall mehr gibt, die
+  das braeuchte.
+- Die Anforderungen selbst – Regel 2 und 3 aus `HANDOFF.md` Abschnitt 2, Phase-1-DoD
+  Punkt 3 und 4 – bleiben stehen und sind ab jetzt als **offen** markiert, nicht
+  entfernt. `docs/netzwerk.md` beschreibt weiterhin die Anforderung, nicht mehr eine
+  vorhandene Umsetzung. `deploy/smoke.sh` meldet diese beiden Punkte ab jetzt immer als
+  UEBERSPRUNGEN, nicht als bestanden.
+
+### Begruendung
+
+Der Nutzerwunsch war eindeutig und wiegt schwerer als das in ADR-0013 vermiedene
+Duplikationsrisiko: eine Bash-Fassung von nftables oder WireGuard wuerde genau dieses
+Risiko wieder einfuehren, ohne dass ADR-0013 dagegen noch spricht, wenn die
+Ansible-Fassung gar nicht mehr existiert. Ersatzlose Entfernung statt Nachbau vermeidet
+diese zweite Ablage vollstaendig.
+
+### Folgen
+
+- Nach `deploy/setup.sh` ist `punkt-core` ohne Firewall und ohne VPN erreichbar, in
+  welchem Netz auch immer die VM haengt. Wer das absichern will, muss es getrennt von
+  diesem Repo aufbauen (eigene Firewall, ein eigenes VPN, oder Netzsegmentierung auf
+  Hypervisor-Ebene).
+- Phase-1-DoD ist damit auf 10 von 12 Punkten reduziert, bis eine neue Loesung fuer
+  Egress-Filterung und Fernzugriff entschieden ist. Kein neuer ADR dafuer vorhanden,
+  bewusst offen gelassen.
+- Ein Kontrollrechner-Betrieb mit Ansible (`deploy/ansible/README.md`) ist nicht mehr
+  moeglich, weil die Rolle geloescht ist. Wer das spaeter wieder braucht, muss sie neu
+  schreiben.

@@ -1,6 +1,14 @@
 # Netzwerk
 
-Netzplan, Firewall und Nachweise fuer `punkt-core`. Stand 2026-08-22.
+Netzplan, Firewall und Nachweise fuer `punkt-core`. Stand 2026-08-22, Status seit
+2026-08-24 siehe unten.
+
+**Status seit ADR-0014:** Die Ansible-Rolle, die nftables-Vorlage und die
+WireGuard-Vorlage, auf die dieses Dokument sich bezieht, sind aus dem Repo entfernt.
+`deploy/setup.sh` deckt sie nicht ab. Dieses Dokument beschreibt deshalb ab jetzt eine
+**offene Anforderung** (HANDOFF.md Regel 2 und 3, Phase-1-DoD Punkt 3 und 4), keine
+vorhandene Umsetzung. Alle Verweise auf konkrete Dateien unter `deploy/ansible/` sind
+historisch und existieren nicht mehr.
 
 Alles mit `AUSFUELLEN` markierte ist noch nicht festgelegt und muss vor der
 Implementierung geklaert werden. Nichts davon raten.
@@ -77,12 +85,11 @@ konfiguriert, was Filterung vortaeuschen koennte.
 
 ### 3.1 Regelsatz, Entwurf
 
-Der verbindliche Regelsatz ist die Jinja-Vorlage
-`deploy/ansible/roles/punkt-core/templates/punkt.nft.j2`; sie wird nach
-`/etc/nftables.conf` geschrieben und vor dem Anwenden mit `nft -c -f` geprueft. Der
-folgende Abdruck ist die lesbare Fassung derselben Regeln und dient dem Verstaendnis,
-nicht dem Ausrollen. Vor dem Aktivieren eine Konsolensitzung ueber Proxmox offen halten,
-sonst sperrt man sich aus.
+Bis ADR-0014 war der verbindliche Regelsatz die Jinja-Vorlage
+`deploy/ansible/roles/punkt-core/templates/punkt.nft.j2`; diese Datei existiert nicht
+mehr. Der folgende Abdruck ist der damalige Entwurf, dient nur noch dem Verstaendnis der
+Anforderung und nicht dem Ausrollen. Vor einer erneuten Umsetzung eine Konsolensitzung
+ueber Proxmox offen halten, sonst sperrt man sich aus.
 
 ```
 table inet punkt {

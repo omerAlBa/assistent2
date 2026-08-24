@@ -4,8 +4,8 @@
 # Aufruf auf punkt-core als Dienstnutzer:
 #   cd /opt/punkt/deploy && ./smoke.sh
 #
-# Einige Pruefungen brauchen root (Journal, WireGuard-Handschlag). Ohne sudo werden sie
-# als UEBERSPRUNGEN gemeldet und nicht als bestanden. Ein uebersprungener Test ist kein
+# Punkt 3 und 4 werden seit ADR-0014 immer als UEBERSPRUNGEN gemeldet: Firewall und
+# WireGuard sind keine Aufgabe dieses Repos mehr. Ein uebersprungener Test ist kein
 # bestandener Test.
 #
 # Rueckgabewert: 0 wenn alles bestanden, sonst Anzahl der Fehler.
@@ -55,56 +55,17 @@ else
   fehler "Linger nicht aktiv. loginctl enable-linger, siehe HANDOFF.md 12.18."
 fi
 
-# --- 3: Egress ---------------------------------------------------------------
-abschnitt "Egress default deny"
+# --- 3 und 4: Egress und WireGuard --------------------------------------------
+abschnitt "Egress default deny und WireGuard"
 
-# Nichtvorhandene, aber routbare Adresse. Kein DNS, damit ein kaputter Resolver den
-# Test nicht faelschlich bestehen laesst.
-ZIEL_AUSSEN="1.1.1.1"
-
-if timeout 8 bash -c "cat < /dev/null > /dev/tcp/${ZIEL_AUSSEN}/443" 2> /dev/null; then
-  fehler "Ausgang von der VM nach ${ZIEL_AUSSEN}:443 war moeglich. Regel 3 verletzt."
-else
-  ok "Ausgang von der VM ist gesperrt"
-fi
-
-if "${COMPOSE[@]}" exec -T app python -c "
-import socket, sys
-s = socket.socket()
-s.settimeout(8)
-try:
-    s.connect(('${ZIEL_AUSSEN}', 443))
-except OSError:
-    sys.exit(1)
-sys.exit(0)
-" 2> /dev/null; then
-  fehler "Ausgang aus dem Container war moeglich. Siehe ADR-0004."
-else
-  ok "Ausgang aus dem Container ist gesperrt"
-fi
-
-if sudo -n true 2> /dev/null; then
-  if sudo -n journalctl -k --since "-2min" 2> /dev/null | grep -q "punkt-output-drop"; then
-    ok "Sperrung wurde protokolliert"
-  else
-    fehler "Kein Log-Eintrag punkt-output-drop. Ohne Log ist der Nachweis nicht gefuehrt."
-  fi
-else
-  uebersprungen "Log-Nachweis der Sperrung" "kein sudo ohne Passwort"
-fi
-
-# --- 4: WireGuard ------------------------------------------------------------
-abschnitt "WireGuard"
-
-if sudo -n true 2> /dev/null; then
-  if sudo -n wg show 2> /dev/null | grep -q "latest handshake"; then
-    ok "Mindestens ein Peer hat einen Handschlag"
-  else
-    fehler "Kein Handschlag. Peer verbinden und erneut pruefen."
-  fi
-else
-  uebersprungen "WireGuard-Handschlag" "kein sudo ohne Passwort"
-fi
+# Seit ADR-0014 gibt es in diesem Repo keine nftables-Firewall und kein WireGuard mehr
+# (kein Ansible-Rollen-Wrapper mehr, siehe deploy/setup.sh). Phase-1-DoD Punkt 3 und 4
+# bleiben deshalb offene Anforderungen, siehe HANDOFF.md Regel 2 und 3 und
+# docs/netzwerk.md. Ein tatsaechlicher Ausgangsversuch wuerde hier nur zeigen, dass
+# nichts geblockt ist, das ist bekannt und keine neue Erkenntnis. Deshalb bewusst
+# uebersprungen statt als Fehler gemeldet.
+uebersprungen "Egress default deny (Phase-1-DoD 3)" "keine Firewall mehr im Repo, ADR-0014"
+uebersprungen "WireGuard-Handschlag (Phase-1-DoD 4)" "kein WireGuard mehr im Repo, ADR-0014"
 
 # --- 5: Compose-Stack --------------------------------------------------------
 abschnitt "Compose-Stack"

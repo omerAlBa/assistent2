@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Modellgewichte laden und gegen deploy/models/HASHES pruefen.
 #
-# Aufruf im Wartungsfenster, siehe docs/netzwerk.md Abschnitt 4:
+# Aufruf:
 #   ./download.sh <URL> <Dateiname>
 #
-# Das Skript oeffnet die Firewall nicht selbst. Das geschieht bewusst von Hand ueber
-# Ansible, damit ein offenes Egress immer eine bewusste Handlung ist.
+# Es gibt in diesem Repo keine Egress-Firewall mehr, die ein Wartungsfenster braeuchte,
+# siehe ADR-0014; die Anforderung "Egress default deny" aus HANDOFF.md Regel 3 bleibt
+# offen. Die Pruefsummenkontrolle hier ist deshalb die massgebliche Kontrolle: eine
+# Datei ohne passenden Hash-Eintrag wird nicht verwendet.
 #
 # Verhalten bei fehlendem Hash-Eintrag: Abbruch mit Ausgabe der berechneten Summe. Der
 # Eintrag wird von Hand in HASHES aufgenommen, nicht automatisch. Ein Skript, das seine
@@ -77,4 +79,3 @@ fi
 
 chmod 0640 "${ZIEL}"
 echo "Pruefsumme stimmt: ${NAME}"
-echo "Nicht vergessen: Wartungsfenster schliessen und den Rueckbau pruefen."

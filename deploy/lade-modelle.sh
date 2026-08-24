@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Oeffnet ein Wartungsfenster, laedt die konfigurierten Modelle, prueft die
-# Pruefsummen ueber deploy/models/download.sh und schliesst das Fenster danach
-# wieder, siehe ADR-0004 und docs/netzwerk.md Abschnitt 4.
+# Laedt die konfigurierten Modelle und prueft die Pruefsummen ueber
+# deploy/models/download.sh, siehe ADR-0003.
 #
-# Wird von deploy/bootstrap.sh aufgerufen, laesst sich aber auch einzeln erneut
-# ausfuehren, etwa nach einem fehlgeschlagenen oder nachtraeglichen Download.
+# Bis ADR-0014 wurde dafuer ein Wartungsfenster in der nftables-Firewall geoeffnet und
+# ueber Ansible wieder geschlossen. Diese Firewall existiert nicht mehr im Repo (die
+# Anforderung "Egress default deny" bleibt offen, siehe HANDOFF.md Regel 3 und
+# docs/netzwerk.md), deshalb entfaellt der Ansible-Aufruf ersatzlos. Die
+# Pruefsummenkontrolle in deploy/models/download.sh bleibt die massgebliche Kontrolle.
+#
+# Wird von deploy/setup.sh aufgerufen, laesst sich aber auch einzeln erneut ausfuehren,
+# etwa nach einem fehlgeschlagenen oder nachtraeglichen Download.
 #
 # Konfiguration ueber deploy/bootstrap.env, siehe deploy/bootstrap.env.beispiel. Jede
 # URL ist optional; fehlt eine, wird das jeweilige Modell uebersprungen, es wird
@@ -14,7 +19,6 @@ set -euo pipefail
 
 HIER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "${HIER}/.." && pwd)"
-ANSIBLE_VERZEICHNIS="${REPO}/deploy/ansible"
 DOWNLOAD="${REPO}/deploy/models/download.sh"
 
 [[ -f "${HIER}/bootstrap.env" ]] && source "${HIER}/bootstrap.env"
@@ -30,24 +34,6 @@ if [[ -z "${LLAMA_MODELL_URL:-}${PIPER_ONNX_URL:-}${WHISPER_ARCHIV_URL:-}" ]] \
   echo "Keine Modell-URLs in deploy/bootstrap.env eingetragen, nichts zu laden."
   exit 0
 fi
-
-WARTUNGSFENSTER_OFFEN=false
-schliesse_bei_ausgang() {
-  if [[ "${WARTUNGSFENSTER_OFFEN}" == "true" ]]; then
-    echo "Schliesse Wartungsfenster..."
-    ( cd "${ANSIBLE_VERZEICHNIS}" && \
-      ansible-playbook -i inventory.lokal.ini playbook.yml \
-        -e "punkt_lokal_quelle=true" -e "punkt_verzeichnis=${REPO}" > /dev/null )
-  fi
-}
-trap schliesse_bei_ausgang EXIT
-
-echo "Oeffne Wartungsfenster..."
-( cd "${ANSIBLE_VERZEICHNIS}" && \
-  ansible-playbook -i inventory.lokal.ini playbook.yml \
-    -e "punkt_lokal_quelle=true" -e "punkt_verzeichnis=${REPO}" \
-    -e "punkt_wartungsfenster=true" )
-WARTUNGSFENSTER_OFFEN=true
 
 if [[ -n "${LLAMA_MODELL_URL:-}" ]]; then
   echo "-- Sprachmodell --"

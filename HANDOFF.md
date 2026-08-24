@@ -1,13 +1,14 @@
 # Punkt – Handoff
 
-Version 3.2, CPU-first, Erstaufbau. Stand 2026-08-22.
+Version 3.3, CPU-first, Erstaufbau. Stand 2026-08-24.
 
 Diesen Text am Anfang einer neuen Claude-Code-Session einfuegen.
 
 **Status: kleiner Erstaufbau, CPU-only, keine Anschaffung noetig.**
 Ein Dienst im Homelab, Bedienung ueber den Browser. Nichts darueber hinaus.
 
-Aenderungen v3.0 nach v3.1 stehen in Abschnitt 13, v3.1 nach v3.2 in Abschnitt 14.
+Aenderungen v3.0 nach v3.1 stehen in Abschnitt 13, v3.1 nach v3.2 in Abschnitt 14,
+v3.2 nach v3.3 in Abschnitt 15.
 Phase 1 ist gebaut (Code steht, noch nicht auf der VM gelaufen). Phase 2 ist ebenfalls
 gebaut, siehe Abschnitt 9.
 
@@ -27,8 +28,9 @@ VM-Name             punkt-core
 VM-RAM              8 GB  (Kali-01 laeuft weiter, wird nicht gestoppt)
 VM-CPU              10 vCPU
 VM-OS               Debian 13
-Firewall            keine Appliance. nftables in der VM plus Proxmox-VM-Firewall.
-Tunnel              wg-quick auf der VM. Eine UDP-Portfreigabe am Router.
+Firewall            keine Appliance, keine Umsetzung mehr im Repo. Offene Anforderung,
+                    siehe ADR-0014 und docs/netzwerk.md.
+Tunnel              keine Umsetzung mehr im Repo. Offene Anforderung, siehe ADR-0014.
 Container           rootless Docker plus Docker Compose. Entscheidung des Nutzers,
                     siehe ADR-0001.
 CalDAV-Server       nicht vorhanden. Radicale wird als Container mitgebaut,
@@ -58,8 +60,11 @@ Ausdruecklich **nicht** Teil dieses Aufbaus: Dauerlauschen im Hintergrund, Sprec
 ## 2. Harte Regeln
 
 1. **Kein Aufruf externer APIs zur Laufzeit.** Nur lokale Modelle.
-2. **Keine Telemetrie.** Explizit deaktivieren, zusaetzlich per Firewall blocken.
-3. **Egress default deny** fuer die VM. Downloads nur in Wartungsfenstern.
+2. **Keine Telemetrie.** Explizit deaktivieren, zusaetzlich per Firewall blocken. Die
+   Firewall-Umsetzung ist seit ADR-0014 aus dem Repo entfernt, die Anforderung bleibt
+   offen.
+3. **Egress default deny** fuer die VM. Downloads nur in Wartungsfenstern. Ebenfalls
+   ohne Umsetzung im Repo seit ADR-0014, offene Anforderung.
 4. **Roh-Audio wird nicht persistiert.** Nach Transkription loeschen.
 5. **Rootless Docker, Docker Compose.** Ein Compose-Stack, gestartet ueber eine
    systemd-User-Unit. Kein Podman, keine Quadlets, kein rootful Docker.
@@ -133,7 +138,8 @@ Swap in der VM anlegen, aber nur als Notbremse. Wenn Swap regelmaessig benutzt w
 4. Termine per CalDAV in den lokalen Radicale-Kalender schreiben
 5. Sprachausgabe ueber Piper: Bestaetigungen, Tagesplan, Tageszusammenfassung
 6. Ruhezeiten: keine Ansage ausserhalb definierter Zeitfenster
-7. Web-UI als PWA, vom Telefon ueber WireGuard erreichbar
+7. Web-UI als PWA, vom Telefon aus erreichbar (Fernzugriff-Absicherung noch offen,
+   siehe ADR-0014)
 
 Bewusste Grenze: Der Browser kann nur aufnehmen, solange die Seite im Vordergrund ist. Das ist akzeptiert und wird in der UI erklaert, nicht umgangen.
 
@@ -247,15 +253,15 @@ deploy/
   tls/erzeuge-zertifikate.sh
   models/download.sh, models/HASHES, models/whisper/README.md, models/piper/README.md
   smoke.sh                        Rauchtest, DoD Punkt 12
-  ansible/                        Rolle punkt-core, nftables- und WireGuard-Vorlagen
+  setup.sh                        Einmal-Installationsskript, siehe ADR-0014
 ```
 
 Abweichungen gegenueber v3.0 und dem urspruenglichen Plan:
 
 - `deploy/compose.yml` plus `deploy/systemd/` ersetzt `deploy/quadlets/`
-- der nftables-Regelsatz liegt nicht als fertige Datei, sondern als Jinja-Vorlage in
-  `deploy/ansible/roles/punkt-core/templates/punkt.nft.j2`. Zwei Ablagen fuer denselben
-  Regelsatz wuerden auseinanderlaufen
+- ein nftables-Regelsatz und eine WireGuard-Vorlage waren bis ADR-0014 als Ansible-Rolle
+  geplant (`deploy/ansible/`); diese Rolle ist entfernt, die Anforderung Egress-Filterung
+  und Fernzugriff bleibt offen, siehe ADR-0014 und `docs/netzwerk.md`
 - `app/protokollierung.py`, `app/start.py` und `app/healthcheck.py` waren im Plan nicht
   vorgesehen. Begruendung jeweils im Modulkopf
 - `app/ansagen/` war im urspruenglichen Plan nicht vorgesehen, siehe ADR-0011
@@ -287,13 +293,15 @@ SSE-Verbindung. Bestaetigungen nach einem Diktat laufen nicht ueber diese Tabell
 
 ## 8. Phase 1 – Definition of Done
 
-1. VM `punkt-core` aufgesetzt, Ansible-Rolle vorhanden
+1. VM `punkt-core` aufgesetzt, `deploy/setup.sh` vorhanden und durchgelaufen
 2. Rootless Docker eingerichtet: Subuid- und Subgid-Bereiche, `loginctl enable-linger`,
    `DOCKER_HOST` gesetzt, `docker info` laeuft ohne root
-3. Egress-Deny aktiv. Test dokumentiert: Ausgangsversuch aus Container und aus VM wird
-   geblockt und geloggt. Achtung: bei rootless Docker greifen `DOCKER-USER`-Regeln nicht,
-   siehe ADR-0004 und `docs/netzwerk.md`
-4. WireGuard laeuft, ein Peer verbindet erfolgreich
+3. **Offen seit ADR-0014, keine Umsetzung mehr im Repo.** Egress-Deny aktiv, Test
+   dokumentiert: Ausgangsversuch aus Container und aus VM wird geblockt und geloggt.
+   Achtung bei einer erneuten Umsetzung: bei rootless Docker greifen
+   `DOCKER-USER`-Regeln nicht, siehe ADR-0004 und `docs/netzwerk.md`
+4. **Offen seit ADR-0014, keine Umsetzung mehr im Repo.** WireGuard laeuft, ein Peer
+   verbindet erfolgreich
 5. Compose-Stack startet ueber `punkt-stack.service` beim Booten, alle Dienste erreichen
    `healthy`
 6. PostgreSQL mit pgvector, Schema per Alembic migriert
@@ -335,7 +343,7 @@ geprueft, siehe Abschnitt 9.1.
 8. UI zeigt Verarbeitungsdauer sichtbar an, sowohl serverseitig gemessen
    (`gesamtdauer_ms`) als auch clientseitig im Statustext
 9. PWA-Manifest, Service Worker nur fuer Installierbarkeit ohne Zwischenspeicherung,
-   vom Telefon ueber WireGuard nutzbar
+   vom Telefon aus nutzbar (Fernzugriff-Absicherung noch offen, siehe ADR-0014)
 
 ### 9.1 Was fuer die Phase-2-DoD noch fehlt
 
@@ -398,7 +406,7 @@ Neu in v3.1, alle durch den Wechsel auf Docker verursacht:
 
 13. **Rootless Docker filtert nicht ueber `DOCKER-USER`.** Diese Kette gilt nur fuer den rootful Daemon. Bei rootless laeuft der Container-Ausgang als Traffic des Dienstnutzers durch RootlessKit. Egress-Deny muss in der `output`-Kette der VM greifen, sinnvoll ueber `meta skuid`. Wer die Regel falsch platziert, hat ein offenes Egress und merkt es nicht. Siehe `docs/netzwerk.md`.
 14. **Rootless Docker kann keine Ports unter 1024 veroeffentlichen.** Ohne zusaetzliche Capability. Die App laeuft daher auf 8443 und nicht auf 443. Kein Reverse Proxy vorhanden, also wird die Portnummer in der PWA-URL sichtbar. Akzeptiert.
-15. **Compose-Ports an eine Adresse binden, nicht an 0.0.0.0.** Sonst haengt die UI am LAN-Interface der VM. Nur die WireGuard-Adresse binden. Radicale und PostgreSQL veroeffentlichen ueberhaupt keinen Port, sie sind nur im Compose-Netz erreichbar.
+15. **Compose-Ports an eine Adresse binden, nicht an 0.0.0.0.** Sonst haengt die UI am LAN-Interface der VM. Nur `PUNKT_BIND_ADRESSE` binden. Radicale und PostgreSQL veroeffentlichen ueberhaupt keinen Port, sie sind nur im Compose-Netz erreichbar.
 16. **`depends_on` allein wartet nicht auf Betriebsbereitschaft.** Healthchecks definieren und `condition: service_healthy` verwenden, sonst startet die App vor PostgreSQL und vor llama.cpp.
 17. **Docker-Logs wachsen unbegrenzt.** Log-Treiber `local` mit Groessen- und Rotationsgrenze setzen, sonst laeuft die kleine VM-Platte voll. Zusammen mit Regel 9 pruefen, dass keine Transkriptinhalte in den Logs landen.
 18. **Rootless Docker braucht `loginctl enable-linger`.** Sonst stirbt der Stack beim Abmelden und startet nach einem Reboot nicht.
@@ -445,4 +453,18 @@ Phase 2 gebaut. Zwei Vorentscheidungen waren dafuer noetig, siehe Abschnitt 9:
 
 ---
 
-*Handoff v3.2 – CPU-first, Erstaufbau, rootless Docker, Phase 1 und 2 gebaut*
+## 15. Aenderungen v3.2 nach v3.3
+
+Auf ausdruecklichen Nutzerwunsch: kein Ansible mehr, siehe ADR-0014.
+
+| Was | v3.2 | v3.3 | Grund |
+|---|---|---|---|
+| Installation | `deploy/bootstrap.sh`, fuehrt Ansible-Rolle lokal aus | `deploy/setup.sh`, reines Bash, kein Ansible | Nutzerwunsch, ADR-0014 |
+| Egress-Filterung | nftables-Regelsatz als Ansible-Vorlage, ADR-0004 | keine Umsetzung im Repo, Anforderung bleibt offen | Folge von ADR-0014 |
+| Fernzugriff | WireGuard-Vorlage als Ansible-Rolle | keine Umsetzung im Repo, Anforderung bleibt offen | Folge von ADR-0014 |
+| Phase-1-DoD | 12 Punkte, alle umsetzbar | 12 Punkte, Punkt 3 und 4 offen markiert | Folge von ADR-0014 |
+| Regel 2 und 3 | mit Firewall-Umsetzung | ohne Umsetzung im Repo, Anforderung bleibt bestehen | Folge von ADR-0014 |
+
+---
+
+*Handoff v3.3 – CPU-first, Erstaufbau, rootless Docker, Phase 1 und 2 gebaut, kein Ansible mehr*

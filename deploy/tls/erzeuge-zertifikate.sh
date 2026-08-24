@@ -6,7 +6,7 @@
 # erreicht die Anwendung nicht.
 #
 # Aufruf auf punkt-core, als root:
-#   WG_ADRESSE=10.10.0.1 ./erzeuge-zertifikate.sh
+#   BIND_ADRESSE=192.168.1.50 ./erzeuge-zertifikate.sh
 #
 # Ergebnis in /etc/punkt/tls. Die CA-Schluesseldatei bleibt dort und wird nie kopiert.
 # Nichts davon gehoert ins Repo.
@@ -14,15 +14,15 @@
 set -euo pipefail
 
 ZIEL="${ZIEL:-/etc/punkt/tls}"
-WG_ADRESSE="${WG_ADRESSE:-}"
+BIND_ADRESSE="${BIND_ADRESSE:-}"
 GUELTIG_TAGE_CA="${GUELTIG_TAGE_CA:-3650}"
 GUELTIG_TAGE="${GUELTIG_TAGE:-825}"
 DIENSTNUTZER="${DIENSTNUTZER:-punkt}"
 
-if [[ -z "${WG_ADRESSE}" ]]; then
-  echo "Fehler: WG_ADRESSE ist nicht gesetzt. Das ist die WireGuard-Adresse der VM," >&2
-  echo "unter der die Oberflaeche erreichbar ist. Sie muss im Serverzertifikat stehen," >&2
-  echo "sonst schlaegt die Namenspruefung im Browser fehl." >&2
+if [[ -z "${BIND_ADRESSE}" ]]; then
+  echo "Fehler: BIND_ADRESSE ist nicht gesetzt. Das ist die Adresse der VM, unter der" >&2
+  echo "die Oberflaeche erreichbar ist. Sie muss im Serverzertifikat stehen, sonst" >&2
+  echo "schlaegt die Namenspruefung im Browser fehl." >&2
   exit 1
 fi
 
@@ -83,7 +83,7 @@ erzeuge_ca
 # Serverzertifikat. localhost muss enthalten sein, der Healthcheck im Container ruft
 # https://localhost:8443/healthz auf.
 erzeuge_zertifikat server "punkt" server \
-  "DNS:punkt,DNS:localhost,IP:${WG_ADRESSE},IP:127.0.0.1"
+  "DNS:punkt,DNS:localhost,IP:${BIND_ADRESSE},IP:127.0.0.1"
 
 # Klientenzertifikat fuer den Healthcheck des Containers
 erzeuge_zertifikat gesundheit "punkt-healthcheck" client ""

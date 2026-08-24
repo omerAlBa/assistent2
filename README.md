@@ -52,7 +52,7 @@ Kein Redis, keine externe Queue, kein Reverse Proxy, kein Web-Push. Bewusst wegg
 ```
 app/       Anwendung: API, UI, STT, LLM, TTS, Kalender, Extraktion, Scheduler
 db/        Datenmodell und Alembic-Migrationen, unter app/
-deploy/    Compose-Stack, systemd-Unit, nftables, Ansible, Modell-Download
+deploy/    Compose-Stack, systemd-Unit, Installationsskript, Modell-Download
 docs/      Entscheidungen und Netzplan
 tests/     Tests, dazu das Testset fuer den Modellvergleich
 ```
@@ -76,26 +76,23 @@ python3 -m venv .venv
 
 ## Inbetriebnahme
 
-**Eine VM, ohne Kontrollrechner:** Repo-Kopie auf `punkt-core` hochladen und dort als
-root `./deploy/bootstrap.sh` ausfuehren. Fuehrt dieselbe Ansible-Rolle lokal aus und
-laedt im Anschluss die konfigurierten Modelle, siehe
-[deploy/README-bootstrap.md](deploy/README-bootstrap.md) und ADR-0013. Der erste
-Durchlauf bricht regelmaessig an `/etc/punkt/punkt.env` und der Radicale-Nutzerdatei
-ab, das ist beabsichtigt (siehe HANDOFF.md Abschnitt 11) und nach dem Ausfuellen mit
-einem erneuten Aufruf zu beheben.
+Repo-Kopie auf `punkt-core` hochladen und dort als root ausfuehren:
 
-**Von einem Kontrollrechner aus**, etwa mit mehreren VMs: Ablauf und Einzelheiten in
-[deploy/ansible/README.md](deploy/ansible/README.md). Grob:
+```
+PUNKT_BIND_ADRESSE=192.168.1.50 ./deploy/setup.sh
+```
 
-1. `ansible-playbook playbook.yml`, bricht bei noch leerer `punkt.env` ab
-2. `/etc/punkt/punkt.env` ausfuellen, Radicale-Nutzerdatei anlegen
-3. Wartungsfenster oeffnen, Images bauen, Modelle laden: Sprachmodell mit
-   `deploy/models/download.sh`, Whisper nach `deploy/models/whisper/README.md`,
-   Piper-Stimme nach `deploy/models/piper/README.md`
-4. Erneut ausrollen, der Stack startet
-5. `deploy/smoke.sh` prueft die Phase-1-Punkte 1 bis 11
+Reines Bash-Skript, kein Ansible, siehe [deploy/README-setup.md](deploy/README-setup.md)
+und ADR-0014. Es richtet Grundsystem, Dienstnutzer und rootless Docker ein, bringt den
+punkt-Stack aus und laedt im Anschluss die konfigurierten Modelle. Der erste Durchlauf
+bricht regelmaessig an `/etc/punkt/punkt.env` und der Radicale-Nutzerdatei ab, das ist
+beabsichtigt (siehe HANDOFF.md Abschnitt 11) und nach dem Ausfuellen mit einem erneuten
+Aufruf zu beheben.
 
-Beide Wege fuehren dieselbe Ansible-Rolle aus und enden am selben Zustand.
+Das Skript richtet keine Firewall und kein VPN ein – Netzisolierung ist seit ADR-0014
+keine Aufgabe dieses Repos mehr, siehe `docs/netzwerk.md`. `deploy/smoke.sh` prueft die
+Phase-1-Punkte 1, 2 und 5 bis 11; Punkt 3 und 4 sind offen und werden als
+UEBERSPRUNGEN gemeldet.
 
 ## Stand
 
@@ -103,8 +100,8 @@ Phase 1 und Phase 2 sind gebaut, aber nicht in Betrieb genommen: der Code steht,
 der VM gelaufen ist davon noch nichts. Bevor die Definition of Done aus HANDOFF.md
 Abschnitt 8 und 9 abgehakt werden kann, fehlt:
 
-- die mit `AUSFUELLEN` markierten Netzangaben in `docs/netzwerk.md` und in der
-  Ansible-Rolle
+- Egress-Filterung und Fernzugriff sind seit ADR-0014 offene Anforderungen ohne
+  Umsetzung im Repo, siehe `docs/netzwerk.md`
 - die Entscheidung zu SSH aus `docs/netzwerk.md` 2.1
 - das Git-Remote
 - Pruefung der Versionen in `deploy/versionen.env`, sie wurden ohne Netzzugang eingetragen
